@@ -14,13 +14,808 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      asset_provider_mappings: {
+        Row: {
+          asset_id: string
+          created_at: string
+          id: string
+          provider: string
+          provider_asset_id: string
+          provider_slug: string | null
+          source_url: string | null
+          updated_at: string
+        }
+        Insert: {
+          asset_id: string
+          created_at?: string
+          id?: string
+          provider: string
+          provider_asset_id: string
+          provider_slug?: string | null
+          source_url?: string | null
+          updated_at?: string
+        }
+        Update: {
+          asset_id?: string
+          created_at?: string
+          id?: string
+          provider?: string
+          provider_asset_id?: string
+          provider_slug?: string | null
+          source_url?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "asset_provider_mappings_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      asset_relationships: {
+        Row: {
+          asset_id: string
+          created_at: string
+          description: string | null
+          id: string
+          related_asset_id: string
+          relationship_type: string
+        }
+        Insert: {
+          asset_id: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          related_asset_id: string
+          relationship_type: string
+        }
+        Update: {
+          asset_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          related_asset_id?: string
+          relationship_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "asset_relationships_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "asset_relationships_related_asset_id_fkey"
+            columns: ["related_asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assets: {
+        Row: {
+          asset_kind: string
+          canonical_key: string
+          category: string | null
+          contract_address: string | null
+          created_at: string
+          description: string | null
+          id: string
+          launch_date: string | null
+          maturity: string
+          name: string
+          network_id: string
+          slug: string
+          status: string
+          symbol: string
+          updated_at: string
+          website: string | null
+        }
+        Insert: {
+          asset_kind: string
+          canonical_key: string
+          category?: string | null
+          contract_address?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          launch_date?: string | null
+          maturity?: string
+          name: string
+          network_id: string
+          slug: string
+          status?: string
+          symbol: string
+          updated_at?: string
+          website?: string | null
+        }
+        Update: {
+          asset_kind?: string
+          canonical_key?: string
+          category?: string | null
+          contract_address?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          launch_date?: string | null
+          maturity?: string
+          name?: string
+          network_id?: string
+          slug?: string
+          status?: string
+          symbol?: string
+          updated_at?: string
+          website?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assets_network_id_fkey"
+            columns: ["network_id"]
+            isOneToOne: false
+            referencedRelation: "networks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      collection_runs: {
+        Row: {
+          data_domain: string
+          error_count: number
+          error_summary_safe: string | null
+          execution_status: string
+          finished_at: string | null
+          id: string
+          records_found: number
+          records_inserted: number
+          records_skipped: number
+          records_updated: number
+          source_provider: string
+          started_at: string
+        }
+        Insert: {
+          data_domain: string
+          error_count?: number
+          error_summary_safe?: string | null
+          execution_status?: string
+          finished_at?: string | null
+          id?: string
+          records_found?: number
+          records_inserted?: number
+          records_skipped?: number
+          records_updated?: number
+          source_provider: string
+          started_at?: string
+        }
+        Update: {
+          data_domain?: string
+          error_count?: number
+          error_summary_safe?: string | null
+          execution_status?: string
+          finished_at?: string | null
+          id?: string
+          records_found?: number
+          records_inserted?: number
+          records_skipped?: number
+          records_updated?: number
+          source_provider?: string
+          started_at?: string
+        }
+        Relationships: []
+      }
+      data_quality_issues: {
+        Row: {
+          description: string
+          detected_at: string
+          entity_id: string | null
+          entity_type: string
+          id: string
+          issue_type: string
+          resolution_status: string
+          severity: string
+          source_provider: string | null
+        }
+        Insert: {
+          description: string
+          detected_at?: string
+          entity_id?: string | null
+          entity_type: string
+          id?: string
+          issue_type: string
+          resolution_status?: string
+          severity?: string
+          source_provider?: string | null
+        }
+        Update: {
+          description?: string
+          detected_at?: string
+          entity_id?: string | null
+          entity_type?: string
+          id?: string
+          issue_type?: string
+          resolution_status?: string
+          severity?: string
+          source_provider?: string | null
+        }
+        Relationships: []
+      }
+      data_sources: {
+        Row: {
+          connection_status: string
+          created_at: string
+          data_domain: string
+          id: string
+          is_enabled: boolean
+          last_checked_at: string | null
+          last_error_safe: string | null
+          last_success_at: string | null
+          provider: string
+          updated_at: string
+        }
+        Insert: {
+          connection_status?: string
+          created_at?: string
+          data_domain: string
+          id?: string
+          is_enabled?: boolean
+          last_checked_at?: string | null
+          last_error_safe?: string | null
+          last_success_at?: string | null
+          provider: string
+          updated_at?: string
+        }
+        Update: {
+          connection_status?: string
+          created_at?: string
+          data_domain?: string
+          id?: string
+          is_enabled?: boolean
+          last_checked_at?: string | null
+          last_error_safe?: string | null
+          last_success_at?: string | null
+          provider?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      development_repositories: {
+        Row: {
+          asset_id: string
+          created_at: string
+          id: string
+          language: string | null
+          repository_name: string
+          repository_owner: string
+          repository_url: string
+          source_provider: string
+        }
+        Insert: {
+          asset_id: string
+          created_at?: string
+          id?: string
+          language?: string | null
+          repository_name: string
+          repository_owner: string
+          repository_url: string
+          source_provider?: string
+        }
+        Update: {
+          asset_id?: string
+          created_at?: string
+          id?: string
+          language?: string | null
+          repository_name?: string
+          repository_owner?: string
+          repository_url?: string
+          source_provider?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "development_repositories_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      development_snapshots: {
+        Row: {
+          collected_at: string
+          commits_count: number | null
+          contributors_count: number | null
+          forks: number | null
+          id: string
+          open_issues: number | null
+          repository_id: string
+          source_provider: string
+          stars: number | null
+        }
+        Insert: {
+          collected_at?: string
+          commits_count?: number | null
+          contributors_count?: number | null
+          forks?: number | null
+          id?: string
+          open_issues?: number | null
+          repository_id: string
+          source_provider?: string
+          stars?: number | null
+        }
+        Update: {
+          collected_at?: string
+          commits_count?: number | null
+          contributors_count?: number | null
+          forks?: number | null
+          id?: string
+          open_issues?: number | null
+          repository_id?: string
+          source_provider?: string
+          stars?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "development_snapshots_repository_id_fkey"
+            columns: ["repository_id"]
+            isOneToOne: false
+            referencedRelation: "development_repositories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lab_experiments: {
+        Row: {
+          created_at: string
+          criteria: Json
+          description: string | null
+          experiment_name: string
+          historical_period_end: string | null
+          historical_period_start: string | null
+          hypothesis: string | null
+          id: string
+          selected_metrics: string[]
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          criteria?: Json
+          description?: string | null
+          experiment_name: string
+          historical_period_end?: string | null
+          historical_period_start?: string | null
+          hypothesis?: string | null
+          id?: string
+          selected_metrics?: string[]
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          criteria?: Json
+          description?: string | null
+          experiment_name?: string
+          historical_period_end?: string | null
+          historical_period_start?: string | null
+          hypothesis?: string | null
+          id?: string
+          selected_metrics?: string[]
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      lab_results: {
+        Row: {
+          asset_id: string | null
+          historical_comparison: Json
+          id: string
+          lab_run_id: string
+          observed_metrics: Json
+          recorded_at: string
+          result_description: string | null
+        }
+        Insert: {
+          asset_id?: string | null
+          historical_comparison?: Json
+          id?: string
+          lab_run_id: string
+          observed_metrics?: Json
+          recorded_at?: string
+          result_description?: string | null
+        }
+        Update: {
+          asset_id?: string | null
+          historical_comparison?: Json
+          id?: string
+          lab_run_id?: string
+          observed_metrics?: Json
+          recorded_at?: string
+          result_description?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lab_results_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lab_results_lab_run_id_fkey"
+            columns: ["lab_run_id"]
+            isOneToOne: false
+            referencedRelation: "lab_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lab_runs: {
+        Row: {
+          end_date: string | null
+          error_message_safe: string | null
+          execution_status: string
+          experiment_id: string
+          finished_at: string | null
+          id: string
+          records_processed: number
+          result_summary: string | null
+          start_date: string | null
+          started_at: string
+        }
+        Insert: {
+          end_date?: string | null
+          error_message_safe?: string | null
+          execution_status?: string
+          experiment_id: string
+          finished_at?: string | null
+          id?: string
+          records_processed?: number
+          result_summary?: string | null
+          start_date?: string | null
+          started_at?: string
+        }
+        Update: {
+          end_date?: string | null
+          error_message_safe?: string | null
+          execution_status?: string
+          experiment_id?: string
+          finished_at?: string | null
+          id?: string
+          records_processed?: number
+          result_summary?: string | null
+          start_date?: string | null
+          started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lab_runs_experiment_id_fkey"
+            columns: ["experiment_id"]
+            isOneToOne: false
+            referencedRelation: "lab_experiments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      market_observations: {
+        Row: {
+          asset_id: string
+          circulating_supply: number | null
+          collected_at: string
+          granularity: string
+          id: string
+          market_cap: number | null
+          max_supply: number | null
+          observed_at: string
+          payload_hash: string | null
+          price_change_24h: number | null
+          price_change_30d: number | null
+          price_change_7d: number | null
+          price_usd: number | null
+          provider_asset_id: string
+          source_provider: string
+          total_supply: number | null
+          volume_24h: number | null
+        }
+        Insert: {
+          asset_id: string
+          circulating_supply?: number | null
+          collected_at?: string
+          granularity?: string
+          id?: string
+          market_cap?: number | null
+          max_supply?: number | null
+          observed_at: string
+          payload_hash?: string | null
+          price_change_24h?: number | null
+          price_change_30d?: number | null
+          price_change_7d?: number | null
+          price_usd?: number | null
+          provider_asset_id: string
+          source_provider: string
+          total_supply?: number | null
+          volume_24h?: number | null
+        }
+        Update: {
+          asset_id?: string
+          circulating_supply?: number | null
+          collected_at?: string
+          granularity?: string
+          id?: string
+          market_cap?: number | null
+          max_supply?: number | null
+          observed_at?: string
+          payload_hash?: string | null
+          price_change_24h?: number | null
+          price_change_30d?: number | null
+          price_change_7d?: number | null
+          price_usd?: number | null
+          provider_asset_id?: string
+          source_provider?: string
+          total_supply?: number | null
+          volume_24h?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "market_observations_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      networks: {
+        Row: {
+          address_format: string
+          chain_id: string | null
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          native_asset_code: string | null
+          network_family: string
+          slug: string
+          updated_at: string
+        }
+        Insert: {
+          address_format?: string
+          chain_id?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          native_asset_code?: string | null
+          network_family?: string
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          address_format?: string
+          chain_id?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          native_asset_code?: string | null
+          network_family?: string
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      project_profiles: {
+        Row: {
+          asset_id: string
+          collected_at: string
+          description: string | null
+          documentation_url: string | null
+          headquarters: string | null
+          id: string
+          social_links: Json
+          source_provider: string
+          updated_at: string
+          website: string | null
+          whitepaper_url: string | null
+        }
+        Insert: {
+          asset_id: string
+          collected_at?: string
+          description?: string | null
+          documentation_url?: string | null
+          headquarters?: string | null
+          id?: string
+          social_links?: Json
+          source_provider: string
+          updated_at?: string
+          website?: string | null
+          whitepaper_url?: string | null
+        }
+        Update: {
+          asset_id?: string
+          collected_at?: string
+          description?: string | null
+          documentation_url?: string | null
+          headquarters?: string | null
+          id?: string
+          social_links?: Json
+          source_provider?: string
+          updated_at?: string
+          website?: string | null
+          whitepaper_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_profiles_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      protocol_asset_links: {
+        Row: {
+          asset_id: string
+          created_at: string
+          id: string
+          protocol_id: string
+          relationship_type: string
+          source_provider: string
+        }
+        Insert: {
+          asset_id: string
+          created_at?: string
+          id?: string
+          protocol_id: string
+          relationship_type: string
+          source_provider: string
+        }
+        Update: {
+          asset_id?: string
+          created_at?: string
+          id?: string
+          protocol_id?: string
+          relationship_type?: string
+          source_provider?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "protocol_asset_links_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "protocol_asset_links_protocol_id_fkey"
+            columns: ["protocol_id"]
+            isOneToOne: false
+            referencedRelation: "protocols"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      protocol_snapshots: {
+        Row: {
+          collected_at: string
+          fees_usd: number | null
+          id: string
+          observed_at: string
+          payload_hash: string | null
+          protocol_id: string
+          revenue_usd: number | null
+          source_provider: string
+          tvl_usd: number | null
+        }
+        Insert: {
+          collected_at?: string
+          fees_usd?: number | null
+          id?: string
+          observed_at: string
+          payload_hash?: string | null
+          protocol_id: string
+          revenue_usd?: number | null
+          source_provider: string
+          tvl_usd?: number | null
+        }
+        Update: {
+          collected_at?: string
+          fees_usd?: number | null
+          id?: string
+          observed_at?: string
+          payload_hash?: string | null
+          protocol_id?: string
+          revenue_usd?: number | null
+          source_provider?: string
+          tvl_usd?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "protocol_snapshots_protocol_id_fkey"
+            columns: ["protocol_id"]
+            isOneToOne: false
+            referencedRelation: "protocols"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      protocols: {
+        Row: {
+          blockchain: string | null
+          category: string | null
+          created_at: string
+          description: string | null
+          id: string
+          name: string
+          provider_protocol_id: string
+          slug: string
+          source_provider: string
+          updated_at: string
+          website: string | null
+        }
+        Insert: {
+          blockchain?: string | null
+          category?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          name: string
+          provider_protocol_id: string
+          slug: string
+          source_provider: string
+          updated_at?: string
+          website?: string | null
+        }
+        Update: {
+          blockchain?: string | null
+          category?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string
+          provider_protocol_id?: string
+          slug?: string
+          source_provider?: string
+          updated_at?: string
+          website?: string | null
+        }
+        Relationships: []
+      }
+      user_profiles: {
+        Row: {
+          created_at: string
+          id: string
+          role: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: { Args: { _role: string; _user_id: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never
