@@ -15,6 +15,8 @@ import {
   Layers,
   CheckCircle2,
   ChevronRight,
+  Wallet,
+  PlusCircle,
 } from "lucide-react";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
 import { fmtUsd, fmtPct } from "@/lib/data";
@@ -49,8 +51,13 @@ function LaboratorioPage() {
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [selectedAsset, setSelectedAsset] = useState<ScoredAsset | null>(null);
 
+  // Estados do formulário de aporte na carteira
+  const [buyAmount, setBuyAmount] = useState<string>("");
+  const [buyPrice, setBuyPrice] = useState<string>("");
+  const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
+
   const { data: rawData, isLoading } = useQuery({
-    queryKey: ["lab_research_data_v4"],
+    queryKey: ["lab_research_data_v5"],
     queryFn: async () => {
       const [assetsRes, obsRes, profilesRes, reposRes, linksRes, issuesRes] = await Promise.all([
         supabase.from("assets").select("id, name, symbol").order("symbol"),
@@ -159,6 +166,47 @@ function LaboratorioPage() {
     return true;
   });
 
+  const handleOpenAsset = (asset: ScoredAsset) => {
+    setSelectedAsset(asset);
+    setBuyAmount("");
+    setBuyPrice(asset.price_usd ? String(asset.price_usd) : "");
+    setSaveSuccess(false);
+  };
+
+  const handleSaveToPortfolio = () => {
+    if (!selectedAsset) return;
+    const amountNum = parseFloat(buyAmount);
+    const priceNum = parseFloat(buyPrice);
+    if (!amountNum || amountNum <= 0 || !priceNum || priceNum <= 0) {
+      alert("Por favor, preencha uma quantidade e preço válidos!");
+      return;
+    }
+
+    try {
+      const STORAGE_KEY = "crypto_radar_portfolio_v1";
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const currentList = raw ? JSON.parse(raw) : [];
+
+      const newPosition = {
+        id: crypto.randomUUID(),
+        assetId: selectedAsset.id,
+        name: selectedAsset.name,
+        symbol: selectedAsset.symbol,
+        amount: amountNum,
+        buyPriceUsd: priceNum,
+        boughtAt: new Date().toISOString(),
+      };
+
+      currentList.push(newPosition);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(currentList));
+
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+    } catch (e) {
+      console.error("Erro ao salvar carteira:", e);
+    }
+  };
+
   const strongBuyCount = scoredAssets.filter((a) => a.score.signal === "FORTE COMPRA").length;
   const buyCount = scoredAssets.filter((a) => a.score.signal === "COMPRA MODERADA").length;
   const neutralCount = scoredAssets.filter((a) => a.score.signal === "NEUTRO").length;
@@ -175,7 +223,7 @@ function LaboratorioPage() {
             </h1>
           </div>
           <p className="text-sm text-neutral-400 mt-1">
-            Clique em qualquer ativo para abrir o <strong>Relatório Executivo de Due Diligence</strong> completo.
+            Clique em qualquer ativo para ver o dossiê e <strong>adicionar à sua carteira</strong>.
           </p>
         </div>
       </header>
@@ -285,7 +333,7 @@ function LaboratorioPage() {
         </div>
       </div>
 
-      {/* Tabela de Rankings com Clique para Abrir Relatório */}
+      {/* Tabela de Rankings */}
       <div className="overflow-hidden rounded-xl border border-neutral-800 bg-neutral-900/60">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm text-neutral-300">
@@ -296,7 +344,7 @@ function LaboratorioPage() {
                 <th className="px-4 py-3">Sinal Institucional</th>
                 <th className="px-4 py-3">Preço / Cap</th>
                 <th className="px-4 py-3">Breakdown dos 4 Pilares</th>
-                <th className="px-4 py-3 text-right">Dossiê</th>
+                <th className="px-4 py-3 text-right">Ação</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-800">
@@ -318,7 +366,7 @@ function LaboratorioPage() {
                   return (
                     <tr
                       key={asset.id}
-                      onClick={() => setSelectedAsset(asset)}
+                      onClick={() => handleOpenAsset(asset)}
                       className="hover:bg-neutral-800/60 transition cursor-pointer group"
                     >
                       <td className="px-4 py-3">
@@ -386,7 +434,7 @@ function LaboratorioPage() {
 
                       <td className="px-4 py-3 text-right">
                         <span className="inline-flex items-center gap-1 text-xs text-neutral-400 group-hover:text-emerald-400 transition">
-                          Ver Relatório <ChevronRight className="h-4 w-4" />
+                          Dossiê & Aporte <ChevronRight className="h-4 w-4" />
                         </span>
                       </td>
                     </tr>
@@ -398,7 +446,7 @@ function LaboratorioPage() {
         </div>
       </div>
 
-      {/* MODAL / GAVETA DO RELATÓRIO EXECUTIVO AO CLICAR NO ATIVO */}
+      {/* MODAL / GAVETA DO RELATÓRIO EXECUTIVO + REGISTRO DE COMPRA */}
       {selectedAsset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="relative w-full max-w-3xl rounded-2xl border border-neutral-800 bg-neutral-900 p-6 sm:p-8 shadow-2xl text-white space-y-6 max-h-[90vh] overflow-y-auto">
@@ -410,7 +458,7 @@ function LaboratorioPage() {
               <X className="h-5 w-5" />
             </button>
 
-            {/* Cabeçalho do Dossiê */}
+            {/* Cabeçalho */}
             <div className="border-b border-neutral-800 pb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <div className="flex items-center gap-3">
@@ -449,10 +497,65 @@ function LaboratorioPage() {
               </div>
             </div>
 
+            {/* CAIXA DE REGISTRO DE COMPRA / APORTE NA CARTEIRA */}
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-bold text-emerald-400">
+                  <Wallet className="h-4 w-4" />
+                  <span>Comprei este ativo? Registrar na Minha Carteira</span>
+                </div>
+                {saveSuccess && (
+                  <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Salvo na Carteira!
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-[11px] text-neutral-400 block mb-1">
+                    Quantidade de {selectedAsset.symbol} comprada:
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="Ex: 0.25"
+                    value={buyAmount}
+                    onChange={(e) => setBuyAmount(e.target.value)}
+                    className="w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] text-neutral-400 block mb-1">
+                    Preço pago por moeda (USD):
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="Ex: 78500"
+                    value={buyPrice}
+                    onChange={(e) => setBuyPrice(e.target.value)}
+                    className="w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div className="flex items-end">
+                  <Button
+                    onClick={handleSaveToPortfolio}
+                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs gap-1.5"
+                  >
+                    <PlusCircle className="h-3.5 w-3.5" />
+                    Salvar na Carteira
+                  </Button>
+                </div>
+              </div>
+            </div>
+
             {/* Dados de Mercado */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="rounded-xl border border-neutral-800 bg-neutral-950/40 p-3">
-                <div className="text-[11px] text-neutral-400">Preço Atual</div>
+                <div className="text-[11px] text-neutral-400">Preço de Mercado</div>
                 <div className="text-base font-bold text-white mt-0.5">
                   {fmtUsd(selectedAsset.price_usd)}
                 </div>
