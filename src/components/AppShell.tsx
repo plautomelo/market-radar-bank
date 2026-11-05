@@ -2,7 +2,18 @@ import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
-  LayoutDashboard, Radar, Database, Layers, GitBranch, Plug, ShieldCheck, FlaskConical, FileText, Settings, LogOut, Menu,
+  LayoutDashboard,
+  Radar,
+  Database,
+  Layers,
+  GitBranch,
+  Plug,
+  ShieldCheck,
+  FlaskConical,
+  Wallet,
+  Settings,
+  Logout,
+  Menu,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useIsAdmin } from "@/lib/data";
@@ -38,56 +49,91 @@ export function AppShell() {
   }
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen bg-background text-foreground">
+      {/* Mobile backdrop */}
+      {open && (
+        <div
+          className="fixed inset-0 z-40 bg-background/80 backdrop-blur-sm lg:hidden"
+          onClick={() => setOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-sidebar-border bg-sidebar transition-transform md:translate-x-0",
-          open ? "translate-x-0" : "-translate-x-full",
+          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r bg-card transition-transform lg:static lg:translate-x-0",
+          open ? "translate-x-0" : "-translate-x-full"
         )}
       >
-        <div className="flex items-center gap-2 px-5 py-5">
-          <Radar className="h-5 w-5 text-primary" />
-          <div>
-            <div className="text-sm font-bold tracking-wide">CRYPTO RADAR</div>
-            <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-accent">intelligence</div>
-          </div>
+        <div className="flex h-16 items-center gap-2 border-b px-6">
+          <Radar className="h-6 w-6 text-primary" />
+          <span className="font-mono text-sm font-semibold tracking-wider uppercase">
+            Crypto Radar
+          </span>
         </div>
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
-          {live.map((i) => (
+
+        <nav className="flex-1 space-y-1 p-4">
+          {live.map((item) => (
             <Link
-              key={i.to}
-              to={i.to}
+              key={item.to}
+              to={item.to}
               onClick={() => setOpen(false)}
-              className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground hover:bg-sidebar-accent"
-              activeProps={{ className: "bg-sidebar-accent text-primary" }}
+              className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-muted text-muted-foreground hover:text-foreground [&.active]:bg-muted [&.active]:text-foreground"
             >
-              <i.icon className="h-4 w-4" /> {i.label}
+              <item.icon className="h-4 w-4" />
+              {item.label}
             </Link>
           ))}
-          <div className="px-3 pb-1 pt-5 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Próximas etapas</div>
-          {soon.map((i) => (
-            <div key={i.label} className="flex cursor-not-allowed items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground/60">
-              <i.icon className="h-4 w-4" /> {i.label}
+
+          <div className="pt-4">
+            <p className="px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground/60">
+              Próximas Etapas
+            </p>
+            <div className="mt-2 space-y-1">
+              {soon.map((item) => (
+                <div
+                  key={item.label}
+                  className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground/40 cursor-not-allowed"
+                >
+                  <item.icon className="h-4 w-4" />
+                  {item.label}
+                </div>
+              ))}
             </div>
-          ))}
+          </div>
         </nav>
-        <div className="border-t border-sidebar-border p-4 text-xs">
-          <div className="truncate text-muted-foreground">{me.data?.email}</div>
-          <div className="font-mono uppercase text-accent">{me.data?.role}</div>
-          <button onClick={signOut} className="mt-2 flex items-center gap-2 text-muted-foreground hover:text-foreground">
-            <LogOut className="h-3.5 w-3.5" /> Sair
-          </button>
+
+        <div className="border-t p-4">
+          <div className="flex items-center justify-between">
+            <div className="truncate">
+              <p className="truncate text-xs font-medium">{me.data?.email}</p>
+              <span className="inline-block rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-primary">
+                {me.data?.role ?? "viewer"}
+              </span>
+            </div>
+            <button
+              onClick={signOut}
+              title="Sair"
+              className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Logout className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </aside>
-      {open && <div className="fixed inset-0 z-30 bg-background/70 md:hidden" onClick={() => setOpen(false)} />}
-      <div className="flex-1 md:pl-64">
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:hidden">
-          <button onClick={() => setOpen(true)} aria-label="Abrir menu">
+
+      {/* Main content */}
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <header className="flex h-16 items-center border-b px-4 lg:hidden">
+          <button
+            onClick={() => setOpen(true)}
+            className="rounded p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
             <Menu className="h-5 w-5" />
           </button>
-          <span className="text-sm font-bold">CRYPTO RADAR</span>
         </header>
-        <main className="mx-auto max-w-7xl p-4 md:p-8">
+
+        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
           <Outlet />
         </main>
       </div>
@@ -95,24 +141,11 @@ export function AppShell() {
   );
 }
 
-export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: React.ReactNode }) {
+export function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-export function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
-  return (
-    <div className="rounded-lg border bg-card p-4">
-      <div className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className="mt-2 text-2xl font-semibold">{value}</div>
-      {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
+    <div className="mb-6">
+      <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+      {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
     </div>
   );
 }
