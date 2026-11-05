@@ -10,17 +10,13 @@ import { cn } from "@/lib/utils";
 
 const live = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/ativos", label: "Radar de Ativos", icon: Radar },
-  { to: "/laboratorio", label: "Laboratório", icon: FlaskConical },
+  { to: "/ativos", label: "Radar & Recomendações", icon: Radar },
   { to: "/relatorios", label: "Minha Carteira", icon: FileText },
-  { to: "/protocolos", label: "Protocolos e DeFi", icon: Layers },
-  { to: "/desenvolvimento", label: "Desenvolvimento", icon: GitBranch },
+  { to: "/fontes", label: "Conexões & Fontes", icon: Plug },
   { to: "/qualidade", label: "Qualidade dos Dados", icon: ShieldCheck },
-  { to: "/fontes", label: "Fontes de Dados", icon: Plug },
 ] as const;
 
 const soon = [
-  { label: "Central de Dados", icon: Database },
   { label: "Configurações", icon: Settings },
 ];
 
