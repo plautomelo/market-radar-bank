@@ -16,10 +16,27 @@ async function assertAdmin(ctx: Ctx) {
 }
 
 function cgConfig() {
-  const key = process.env["COINGECKO_API_KEY"];
+  const proKey = process.env["COINGECKO_PRO_API_KEY"];
+  const key = process.env["COINGECKO_API_KEY"] || proKey;
+  const isPro = Boolean(proKey || (key && (key.startsWith("CG-") || key.length > 30)));
+  const base = isPro ? "https://pro-api.coingecko.com/api/v3" : "https://api.coingecko.com/api/v3";
+
+  const headers: Record<string, string> = {
+    accept: "application/json",
+    "User-Agent": "CryptoRadar/1.0 (Mozilla/5.0; Windows NT 10.0; Win64; x64; AppleWebKit/537.36)",
+  };
+
+  if (key) {
+    if (isPro) {
+      headers["x-cg-pro-api-key"] = key;
+    } else {
+      headers["x-cg-demo-api-key"] = key;
+    }
+  }
+
   return {
-    base: "https://api.coingecko.com/api/v3",
-    headers: key ? { "x-cg-demo-api-key": key, accept: "application/json" } : { accept: "application/json" },
+    base,
+    headers,
     hasKey: Boolean(key),
   };
 }
@@ -34,6 +51,11 @@ async function cgFetch(path: string, attempts = 3): Promise<any> {
       const res = await fetch(base + path, { headers, signal: ctrl.signal });
       if (res.ok) return await res.json();
       lastErr = `HTTP ${res.status}`;
+      if (res.status === 429) {
+        lastErr = "Limite de requisições da CoinGecko atingido (HTTP 429). Aguarde alguns segundos.";
+      } else if (res.status === 403) {
+        lastErr = "Acesso negado pela CoinGecko (HTTP 403).";
+      }
       if (res.status !== 429 && res.status < 500) break;
     } catch (e) {
       lastErr = (e as Error).name === "AbortError" ? "tempo esgotado" : "falha de rede";
@@ -119,14 +141,15 @@ export const syncCoinGecko = createServerFn({ method: "POST" })
       for (const n of nets ?? []) {
         if (!n.native_asset_code) continue;
         const prev = nativeOwner.get(n.native_asset_code);
-        // Preferir a rede cujo slug coincide com o ativo nativo (ex.: ethereum → ethereum)
         if (!prev || n.slug === n.native_asset_code) nativeOwner.set(n.native_asset_code, n);
       }
 
-      // 2) Mercado + lista com plataformas
+      // 2) Mercado + lista com plataformas (pausa para respeitar rate-limit público)
+      await new Promise((r) => setTimeout(r, 1200));
       const markets: any[] = await cgFetch(
         `/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=${data.limit}&page=1&price_change_percentage=24h,7d,30d`,
       );
+      await new Promise((r) => setTimeout(r, 1200));
       const list: any[] = await cgFetch("/coins/list?include_platform=true");
       const platformsById = new Map(list.map((c) => [c.id, c.platforms ?? {}]));
       stats.found = markets.length;
