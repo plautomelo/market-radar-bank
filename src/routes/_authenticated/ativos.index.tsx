@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,7 +21,6 @@ import {
   Shield,
   Zap,
   Flame,
-  HelpCircle,
 } from "lucide-react";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
 import { fmtUsd, fmtPct } from "@/lib/data";
@@ -60,9 +59,8 @@ function RadarRecomendacoesPage() {
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [selectedAsset, setSelectedAsset] = useState<ScoredAsset | null>(null);
 
-  // Estados do Simulador de Aporte
+  // Estados do Simulador Barbell 70/20/10
   const [investCapital, setInvestCapital] = useState<string>("100");
-  const [selectedProfile, setSelectedProfile] = useState<"conservador" | "moderado" | "agressivo">("moderado");
   const [basketSuccess, setBasketSuccess] = useState<boolean>(false);
 
   // Estados do formulário de aporte individual na carteira
@@ -71,7 +69,7 @@ function RadarRecomendacoesPage() {
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
 
   const { data: rawData, isLoading } = useQuery({
-    queryKey: ["radar_unified_data_v2"],
+    queryKey: ["radar_unified_data_v3"],
     queryFn: async () => {
       const [assetsRes, obsRes, profilesRes, reposRes, linksRes, issuesRes] = await Promise.all([
         supabase.from("assets").select("id, name, symbol, networks(name)").order("symbol"),
@@ -171,59 +169,63 @@ function RadarRecomendacoesPage() {
     }).sort((x, y) => y.score.totalScore - x.score.totalScore);
   }, [rawData]);
 
-  // Cestas Inteligentes dos 3 Perfis
-  const baskets = useMemo(() => {
+  // Estratégia Barbell 70 / 20 / 10 com Top 3 de cada perfil
+  const barbellAllocation = useMemo(() => {
+    const total = parseFloat(investCapital) || 0;
+
+    // 1. Conservador (70% do capital)
     const btc = scoredAssets.find((a) => a.symbol === "BTC");
     const eth = scoredAssets.find((a) => a.symbol === "ETH");
     const sol = scoredAssets.find((a) => a.symbol === "SOL");
+
+    // 2. Moderado (20% do capital)
     const avax = scoredAssets.find((a) => a.symbol === "AVAX");
     const link = scoredAssets.find((a) => a.symbol === "LINK");
+    const ada = scoredAssets.find((a) => a.symbol === "ADA");
+
+    // 3. Alto Risco / Assimetria (10% do capital)
     const aave = scoredAssets.find((a) => a.symbol === "AAVE");
     const sui = scoredAssets.find((a) => a.symbol === "SUI");
     const uni = scoredAssets.find((a) => a.symbol === "UNI");
 
+    const conservadorBudget = total * 0.7;
+    const moderadoBudget = total * 0.2;
+    const altoRiscoBudget = total * 0.1;
+
     return {
+      total,
       conservador: {
-        title: "🛡️ Cesta Conservadora (Base Sólida)",
-        description: "Preservação patrimonial com os maiores gigantes consolidados da indústria.",
-        risk: "Baixo",
-        potential: "2x a 3x no ciclo",
+        sharePct: 70,
+        budget: conservadorBudget,
         items: [
-          { asset: btc, sharePct: 60 },
-          { asset: eth, sharePct: 30 },
-          { asset: sol, sharePct: 10 },
+          { asset: btc, sharePctOfPillar: 60, val: conservadorBudget * 0.6 },
+          { asset: eth, sharePctOfPillar: 30, val: conservadorBudget * 0.3 },
+          { asset: sol, sharePctOfPillar: 10, val: conservadorBudget * 0.1 },
         ].filter((i) => Boolean(i.asset)),
       },
       moderado: {
-        title: "⚖️ Cesta Moderada (Líderes de Mercado)",
-        description: "Equilíbrio perfeito entre resiliência institucional e tração tecnológica.",
-        risk: "Moderado",
-        potential: "4x a 8x no ciclo",
+        sharePct: 20,
+        budget: moderadoBudget,
         items: [
-          { asset: sol, sharePct: 40 },
-          { asset: avax, sharePct: 35 },
-          { asset: link, sharePct: 25 },
+          { asset: avax, sharePctOfPillar: 40, val: moderadoBudget * 0.4 },
+          { asset: link, sharePctOfPillar: 35, val: moderadoBudget * 0.35 },
+          { asset: ada, sharePctOfPillar: 25, val: moderadoBudget * 0.25 },
         ].filter((i) => Boolean(i.asset)),
       },
-      agressivo: {
-        title: "🚀 Cesta Agressiva (Assimetria Explosiva)",
-        description: "Foco em protocolos DeFi e ecossistemas com enorme potencial multiplicador.",
-        risk: "Alto",
-        potential: "8x a 20x no ciclo",
+      altoRisco: {
+        sharePct: 10,
+        budget: altoRiscoBudget,
         items: [
-          { asset: aave, sharePct: 40 },
-          { asset: sui, sharePct: 35 },
-          { asset: uni, sharePct: 25 },
+          { asset: aave, sharePctOfPillar: 45, val: altoRiscoBudget * 0.45 },
+          { asset: sui, sharePctOfPillar: 35, val: altoRiscoBudget * 0.35 },
+          { asset: uni, sharePctOfPillar: 20, val: altoRiscoBudget * 0.2 },
         ].filter((i) => Boolean(i.asset)),
       },
     };
-  }, [scoredAssets]);
+  }, [scoredAssets, investCapital]);
 
-  const activeBasket = baskets[selectedProfile];
-  const capVal = parseFloat(investCapital) || 0;
-
-  const handleApplyBasket = () => {
-    if (capVal <= 0) {
+  const handleApplyBarbellToPortfolio = () => {
+    if (barbellAllocation.total <= 0) {
       alert("Informe um valor válido para simulação.");
       return;
     }
@@ -232,18 +234,23 @@ function RadarRecomendacoesPage() {
       const raw = localStorage.getItem(STORAGE_KEY);
       const currentList = raw ? JSON.parse(raw) : [];
 
-      activeBasket.items.forEach(({ asset, sharePct }) => {
-        if (!asset) return;
-        const allocatedMoney = (capVal * sharePct) / 100;
+      const allBaskets = [
+        ...barbellAllocation.conservador.items,
+        ...barbellAllocation.moderado.items,
+        ...barbellAllocation.altoRisco.items,
+      ];
+
+      allBaskets.forEach(({ asset, val }) => {
+        if (!asset || val <= 0) return;
         const price = asset.price_usd || 1;
-        const coinsAmount = allocatedMoney / price;
+        const coins = val / price;
 
         currentList.push({
           id: crypto.randomUUID(),
           assetId: asset.id,
           name: asset.name,
           symbol: asset.symbol,
-          amount: parseFloat(coinsAmount.toFixed(6)),
+          amount: parseFloat(coins.toFixed(6)),
           buyPriceUsd: price,
           boughtAt: new Date().toISOString(),
         });
@@ -331,30 +338,30 @@ function RadarRecomendacoesPage() {
             </h1>
           </div>
           <p className="text-sm text-neutral-400 mt-1">
-            Simulador de alocação de capital e ranking quantitativo com notas de 0 a 100.
+            Simulador de diversificação e ranking quantitativo com notas de 0 a 100.
           </p>
         </div>
       </header>
 
-      {/* SIMULADOR INTELIGENTE DE ALOCAÇÃO (TOP 3 CESTAS) */}
+      {/* SIMULADOR DE ALOCAÇÃO 70 / 20 / 10 COM TOP 3 EM CADA PERFIL */}
       <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-950/20 via-neutral-900/60 to-neutral-900/40 p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-800 pb-4">
           <div className="flex items-center gap-2.5">
             <Coins className="h-6 w-6 text-emerald-400" />
             <div>
               <h2 className="text-base font-bold text-white flex items-center">
-                Simulador Inteligente: "Tenho um Capital, o que Comprar?"
-                <HelpTooltip text="Digite o valor que você quer investir. O sistema seleciona as 3 melhores moedas e divide seu dinheiro matematicamente para o seu perfil." />
+                Simulador de Alocação Diversificada (Estratégia 70 / 20 / 10)
+                <HelpTooltip text="Divide seu capital em 3 pilares matemáticos: 70% em moedas consolidadas seguras, 20% em líderes moderadas e 10% em alta assimetria explosiva. Seleciona o Top 3 de cada uma!" />
               </h2>
               <p className="text-xs text-neutral-400">
-                Divisão institucional calculada para diversificação sem risco de ruína.
+                Diversificação profissional automática para proteger o patrimônio e acelerar lucros.
               </p>
             </div>
           </div>
 
           {/* Campo de Entrada de Capital */}
           <div className="flex items-center gap-2">
-            <span className="text-xs text-neutral-400 whitespace-nowrap">Meu Aporte:</span>
+            <span className="text-xs text-neutral-400 whitespace-nowrap font-medium">Meu Aporte:</span>
             <div className="relative">
               <span className="absolute left-2.5 top-1.5 text-xs text-neutral-500 font-bold">$ / R$</span>
               <input
@@ -369,117 +376,142 @@ function RadarRecomendacoesPage() {
           </div>
         </div>
 
-        {/* Seleção dos 3 Perfis */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <button
-            onClick={() => setSelectedProfile("conservador")}
-            className={`p-3.5 rounded-xl border text-left transition flex items-start gap-3 ${
-              selectedProfile === "conservador"
-                ? "border-emerald-400 bg-emerald-500/15"
-                : "border-neutral-800 bg-neutral-900/40 hover:bg-neutral-800/40"
-            }`}
-          >
-            <Shield className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
-            <div>
-              <div className="text-xs font-bold text-white">1. Conservador</div>
-              <div className="text-[11px] text-neutral-400 mt-0.5">Foco: BTC + ETH + SOL</div>
-              <div className="text-[10px] text-emerald-400 font-semibold mt-1">Risco Baixo • 2x a 3x</div>
+        {/* AS 3 COLUNAS DOS PERFIS (70% | 20% | 10%) */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* 1. COLUNA CONSERVADOR (70%) */}
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+            <div className="flex items-center justify-between border-b border-emerald-500/20 pb-2">
+              <div className="flex items-center gap-1.5 text-emerald-400 font-bold text-xs uppercase tracking-wider">
+                <Shield className="h-4 w-4" />
+                <span>70% Conservador</span>
+              </div>
+              <strong className="text-white font-mono text-sm">
+                {fmtUsd(barbellAllocation.conservador.budget)}
+              </strong>
             </div>
-          </button>
+            <p className="text-[11px] text-neutral-400">
+              Top 3 gigantes institucionais para segurança e reserva de valor.
+            </p>
 
-          <button
-            onClick={() => setSelectedProfile("moderado")}
-            className={`p-3.5 rounded-xl border text-left transition flex items-start gap-3 ${
-              selectedProfile === "moderado"
-                ? "border-blue-400 bg-blue-500/15"
-                : "border-neutral-800 bg-neutral-900/40 hover:bg-neutral-800/40"
-            }`}
-          >
-            <Zap className="h-5 w-5 text-blue-400 shrink-0 mt-0.5" />
-            <div>
-              <div className="text-xs font-bold text-white">2. Moderado (Pantera)</div>
-              <div className="text-[11px] text-neutral-400 mt-0.5">Foco: SOL + AVAX + LINK</div>
-              <div className="text-[10px] text-blue-400 font-semibold mt-1">Risco Médio • 4x a 8x</div>
+            <div className="space-y-2">
+              {barbellAllocation.conservador.items.map(({ asset, val, sharePctOfPillar }) => {
+                if (!asset) return null;
+                const coins = val / (asset.price_usd || 1);
+                return (
+                  <div key={asset.id} className="rounded-lg border border-neutral-800 bg-neutral-900/80 p-2.5 flex items-center justify-between">
+                    <div>
+                      <div className="font-bold text-white text-xs flex items-center gap-1.5">
+                        {asset.symbol}
+                        <span className="text-[10px] text-neutral-500 font-normal">({sharePctOfPillar}%)</span>
+                      </div>
+                      <div className="text-[10px] text-neutral-400 truncate max-w-[120px]">{asset.name}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-bold text-emerald-400 text-xs font-mono">{fmtUsd(val)}</div>
+                      <div className="text-[10px] text-neutral-500 font-mono">≈ {coins < 0.01 ? coins.toFixed(6) : coins.toFixed(4)}</div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          </button>
+          </div>
 
-          <button
-            onClick={() => setSelectedProfile("agressivo")}
-            className={`p-3.5 rounded-xl border text-left transition flex items-start gap-3 ${
-              selectedProfile === "agressivo"
-                ? "border-purple-400 bg-purple-500/15"
-                : "border-neutral-800 bg-neutral-900/40 hover:bg-neutral-800/40"
-            }`}
-          >
-            <Flame className="h-5 w-5 text-purple-400 shrink-0 mt-0.5" />
-            <div>
-              <div className="text-xs font-bold text-white">3. Agressivo (Alta Assimetria)</div>
-              <div className="text-[11px] text-neutral-400 mt-0.5">Foco: AAVE + SUI + UNI</div>
-              <div className="text-[10px] text-purple-400 font-semibold mt-1">Risco Alto • 8x a 20x</div>
+          {/* 2. COLUNA MODERADO (20%) */}
+          <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 space-y-3">
+            <div className="flex items-center justify-between border-b border-blue-500/20 pb-2">
+              <div className="flex items-center gap-1.5 text-blue-400 font-bold text-xs uppercase tracking-wider">
+                <Zap className="h-4 w-4" />
+                <span>20% Moderado</span>
+              </div>
+              <strong className="text-white font-mono text-sm">
+                {fmtUsd(barbellAllocation.moderado.budget)}
+              </strong>
             </div>
-          </button>
+            <p className="text-[11px] text-neutral-400">
+              Top 3 líderes de infraestrutura e contratos inteligentes.
+            </p>
+
+            <div className="space-y-2">
+              {barbellAllocation.moderado.items.map(({ asset, val, sharePctOfPillar }) => {
+                if (!asset) return null;
+                const coins = val / (asset.price_usd || 1);
+                return (
+                  <div key={asset.id} className="rounded-lg border border-neutral-800 bg-neutral-900/80 p-2.5 flex items-center justify-between">
+                    <div>
+                      <div className="font-bold text-white text-xs flex items-center gap-1.5">
+                        {asset.symbol}
+                        <span className="text-[10px] text-neutral-500 font-normal">({sharePctOfPillar}%)</span>
+                      </div>
+                      <div className="text-[10px] text-neutral-400 truncate max-w-[120px]">{asset.name}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-bold text-blue-400 text-xs font-mono">{fmtUsd(val)}</div>
+                      <div className="text-[10px] text-neutral-500 font-mono">≈ {coins < 0.01 ? coins.toFixed(6) : coins.toFixed(4)}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. COLUNA ALTO RISCO (10%) */}
+          <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-4 space-y-3">
+            <div className="flex items-center justify-between border-b border-purple-500/20 pb-2">
+              <div className="flex items-center gap-1.5 text-purple-400 font-bold text-xs uppercase tracking-wider">
+                <Flame className="h-4 w-4" />
+                <span>10% Alto Risco</span>
+              </div>
+              <strong className="text-white font-mono text-sm">
+                {fmtUsd(barbellAllocation.altoRisco.budget)}
+              </strong>
+            </div>
+            <p className="text-[11px] text-neutral-400">
+              Top 3 DeFi com forte assimetria para buscar multiplicação alta.
+            </p>
+
+            <div className="space-y-2">
+              {barbellAllocation.altoRisco.items.map(({ asset, val, sharePctOfPillar }) => {
+                if (!asset) return null;
+                const coins = val / (asset.price_usd || 1);
+                return (
+                  <div key={asset.id} className="rounded-lg border border-neutral-800 bg-neutral-900/80 p-2.5 flex items-center justify-between">
+                    <div>
+                      <div className="font-bold text-white text-xs flex items-center gap-1.5">
+                        {asset.symbol}
+                        <span className="text-[10px] text-neutral-500 font-normal">({sharePctOfPillar}%)</span>
+                      </div>
+                      <div className="text-[10px] text-neutral-400 truncate max-w-[120px]">{asset.name}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-bold text-purple-400 text-xs font-mono">{fmtUsd(val)}</div>
+                      <div className="text-[10px] text-neutral-500 font-mono">≈ {coins < 0.01 ? coins.toFixed(6) : coins.toFixed(4)}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        {/* Divisão da Cesta Ativa */}
-        <div className="rounded-xl border border-neutral-800 bg-neutral-950/60 p-4 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-              <span className="text-xs font-bold text-white">{activeBasket.title}</span>
-              <p className="text-[11px] text-neutral-400">{activeBasket.description}</p>
-            </div>
-            <div className="text-xs text-neutral-400">
-              Potencial Estimado: <strong className="text-emerald-400">{activeBasket.potential}</strong>
-            </div>
-          </div>
+        {/* BOTÃO ÚNICO DE LANÇAR CARTEIRA COMPLETA */}
+        <div className="pt-3 border-t border-neutral-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          {basketSuccess ? (
+            <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4" /> Todos os 9 ativos distribuídos e salvos na sua Carteira!
+            </span>
+          ) : (
+            <span className="text-xs text-neutral-400">
+              Deseja aplicar essa distribuição na prática? Lance todas as frações na sua carteira com 1 clique.
+            </span>
+          )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-            {activeBasket.items.map(({ asset, sharePct }) => {
-              if (!asset) return null;
-              const allocatedMoney = (capVal * sharePct) / 100;
-              const price = asset.price_usd || 1;
-              const coins = allocatedMoney / price;
-
-              return (
-                <div key={asset.id} className="rounded-lg border border-neutral-800 bg-neutral-900/80 p-3 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-white text-sm">{asset.symbol}</span>
-                    <span className="font-mono text-xs text-emerald-400 font-bold">{sharePct}%</span>
-                  </div>
-                  <div className="text-xs text-neutral-300 font-medium">{asset.name}</div>
-                  <div className="pt-1 border-t border-neutral-800/80 flex items-center justify-between text-xs">
-                    <span className="text-neutral-400">Comprar:</span>
-                    <strong className="text-white font-mono">
-                      {fmtUsd(allocatedMoney)}
-                    </strong>
-                  </div>
-                  <div className="text-[10px] text-neutral-500 font-mono text-right">
-                    ≈ {coins < 0.01 ? coins.toFixed(6) : coins.toFixed(4)} {asset.symbol}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Botão de Aplicar Cesta Direto na Carteira */}
-          <div className="pt-3 border-t border-neutral-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            {basketSuccess ? (
-              <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4" /> Cesta adicionada com sucesso na sua Carteira!
-              </span>
-            ) : (
-              <span className="text-xs text-neutral-400">
-                Gostou dessa distribuição? Aplique os valores direto no seu controle.
-              </span>
-            )}
-
-            <Button
-              onClick={handleApplyBasket}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs gap-1.5"
-            >
-              <PlusCircle className="h-3.5 w-3.5" />
-              Lançar essa Cesta na Minha Carteira
-            </Button>
-          </div>
+          <Button
+            onClick={handleApplyBarbellToPortfolio}
+            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs gap-1.5 px-5 py-2.5"
+          >
+            <PlusCircle className="h-4 w-4" />
+            Lançar Carteira 70/20/10 na Minha Carteira
+          </Button>
         </div>
       </div>
 
