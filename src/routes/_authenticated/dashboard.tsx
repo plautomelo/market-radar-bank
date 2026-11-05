@@ -19,7 +19,7 @@ function Dashboard() {
           supabase.from("assets").select("*", { count: "exact", head: true }),
           supabase.from("assets").select("*", { count: "exact", head: true }).eq("maturity", "consolidated"),
           supabase.from("assets").select("*", { count: "exact", head: true }).eq("maturity", "recent"),
-          supabase.from("data_sources").select("id, status").eq("status", "connected"),
+          supabase.from("data_sources").select("id, connection_status").eq("connection_status", "connected"),
           supabase.from("collection_runs").select("finished_at").eq("execution_status", "success").order("finished_at", { ascending: false }).limit(1).maybeSingle(),
           supabase.from("collection_runs").select("*", { count: "exact", head: true }).eq("execution_status", "error"),
           supabase.from("data_quality_issues").select("*", { count: "exact", head: true }).eq("resolution_status", "open"),
