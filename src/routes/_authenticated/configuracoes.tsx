@@ -8,8 +8,9 @@ import {
   Download,
   Trash2,
   CheckCircle2,
-  Key,
-  Info,
+  AlertTriangle,
+  RotateCcw,
+  Sparkles,
 } from "lucide-react";
 import { HelpTooltip } from "@/components/HelpTooltip";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,24 @@ function ConfiguracoesPage() {
       // fallback default
     }
   }, []);
+
+  const totalWeight =
+    settings.weightMarket +
+    settings.weightMaturity +
+    settings.weightGithub +
+    settings.weightDefi;
+
+  const isBalanced = totalWeight === 100;
+
+  const handleResetBalanced = () => {
+    setSettings({
+      ...settings,
+      weightMarket: 30,
+      weightMaturity: 25,
+      weightGithub: 25,
+      weightDefi: 20,
+    });
+  };
 
   const handleSave = () => {
     localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(settings));
@@ -107,20 +126,45 @@ function ConfiguracoesPage() {
 
         {saved && (
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-lg">
-            <CheckCircle2 className="h-4 w-4" /> Configurações salvas!
+            <CheckCircle2 className="h-4 w-4" /> Configurações salvas com sucesso!
           </span>
         )}
       </header>
 
-      {/* BLOCO 1: CALIBRAÇÃO DO ALGORITMO */}
+      {/* BLOCO 1: CALIBRAÇÃO DO ALGORITMO COM INDICADOR DE 100% */}
       <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-6 space-y-5">
-        <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-neutral-800 pb-4">
           <div className="flex items-center gap-2">
             <Sliders className="h-5 w-5 text-emerald-400" />
             <h2 className="text-base font-bold text-white">
               Pesos do Score Institucional (0 a 100)
             </h2>
-            <HelpTooltip text="Aqui você define qual pilar tem mais peso na nota final da moeda. Por padrão: Mercado (30%), Maturidade (25%), GitHub (25%) e DeFi (20%)." />
+            <HelpTooltip text="Aqui você define o peso de cada matéria na nota final de 0 a 100. A soma recomendada de todos os pilares é 100%." />
+          </div>
+
+          <div className="flex items-center gap-3">
+            {/* Indicador visual de 100% */}
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                isBalanced
+                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                  : "bg-amber-500/20 text-amber-400 border border-amber-500/30"
+              }`}
+            >
+              {isBalanced ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
+              Soma: {totalWeight}% {isBalanced ? "(Perfeito)" : "(Desbalanceado)"}
+            </span>
+
+            {!isBalanced && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleResetBalanced}
+                className="text-xs border-neutral-700 hover:bg-neutral-800 text-neutral-300 gap-1.5"
+              >
+                <RotateCcw className="h-3 w-3" /> Equilibrar 100%
+              </Button>
+            )}
           </div>
         </div>
 
@@ -131,12 +175,12 @@ function ConfiguracoesPage() {
                 Pilar Mercado (Tamanho e Liquidez)
                 <HelpTooltip text="Avalia o valor total da moeda e o volume de negociação diário nas corretoras." />
               </span>
-              <strong className="text-white font-mono">{settings.weightMarket}%</strong>
+              <strong className="text-white font-mono text-sm">{settings.weightMarket}%</strong>
             </div>
             <input
               type="range"
-              min="10"
-              max="50"
+              min="0"
+              max="100"
               value={settings.weightMarket}
               onChange={(e) => setSettings({ ...settings, weightMarket: Number(e.target.value) })}
               className="w-full h-1.5 bg-neutral-800 rounded-lg accent-emerald-500 cursor-pointer"
@@ -149,12 +193,12 @@ function ConfiguracoesPage() {
                 Pilar Maturidade (Idade e Histórico)
                 <HelpTooltip text="Avalia há quantos anos o projeto existe no mercado e se possui whitepaper/especificação técnica comprovada." />
               </span>
-              <strong className="text-white font-mono">{settings.weightMaturity}%</strong>
+              <strong className="text-white font-mono text-sm">{settings.weightMaturity}%</strong>
             </div>
             <input
               type="range"
-              min="10"
-              max="50"
+              min="0"
+              max="100"
               value={settings.weightMaturity}
               onChange={(e) => setSettings({ ...settings, weightMaturity: Number(e.target.value) })}
               className="w-full h-1.5 bg-neutral-800 rounded-lg accent-emerald-500 cursor-pointer"
@@ -167,12 +211,12 @@ function ConfiguracoesPage() {
                 Pilar Desenvolvimento (Código GitHub)
                 <HelpTooltip text="Mede se os programadores continuam atualizando o código toda semana ou se o projeto foi abandonado." />
               </span>
-              <strong className="text-white font-mono">{settings.weightGithub}%</strong>
+              <strong className="text-white font-mono text-sm">{settings.weightGithub}%</strong>
             </div>
             <input
               type="range"
-              min="10"
-              max="50"
+              min="0"
+              max="100"
               value={settings.weightGithub}
               onChange={(e) => setSettings({ ...settings, weightGithub: Number(e.target.value) })}
               className="w-full h-1.5 bg-neutral-800 rounded-lg accent-emerald-500 cursor-pointer"
@@ -185,12 +229,12 @@ function ConfiguracoesPage() {
                 Pilar DeFi & On-Chain (Adoção Real)
                 <HelpTooltip text="Avalia a quantidade de dinheiro e liquidez de investidores trancada nos contratos inteligentes desse ecossistema." />
               </span>
-              <strong className="text-white font-mono">{settings.weightDefi}%</strong>
+              <strong className="text-white font-mono text-sm">{settings.weightDefi}%</strong>
             </div>
             <input
               type="range"
-              min="10"
-              max="50"
+              min="0"
+              max="100"
               value={settings.weightDefi}
               onChange={(e) => setSettings({ ...settings, weightDefi: Number(e.target.value) })}
               className="w-full h-1.5 bg-neutral-800 rounded-lg accent-emerald-500 cursor-pointer"
