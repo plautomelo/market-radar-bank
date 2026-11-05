@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { fmtDate, useIsAdmin } from "@/lib/data";
 import { syncCoinGecko, testCoinGecko } from "@/lib/coingecko.functions";
 import { syncDefiLlama, testDefiLlama } from "@/lib/defillama.functions";
+import { syncGitHubDevelopment, testGitHub } from "@/lib/github.functions";
 
 export const Route = createFileRoute("/_authenticated/fontes")({
   head: () => ({ meta: [{ title: "Fontes de Dados — Crypto Radar" }] }),
@@ -19,7 +20,7 @@ const INFO: Record<string, { name: string; note?: string }> = {
   coingecko: { name: "CoinGecko" },
   coinmarketcap: { name: "CoinMarketCap", note: "Requer COINMARKETCAP_API_KEY. Integração prevista para a próxima etapa." },
   defillama: { name: "DefiLlama", note: "API pública e aberta. Sincroniza TVL, liquidez e protocolos DeFi." },
-  github: { name: "GitHub", note: "Token opcional. Integração prevista para a próxima etapa." },
+  github: { name: "GitHub", note: "API oficial. Coleta estrelas, forks, issues e repositórios de código." },
 };
 const STATUS_CLS: Record<string, string> = {
   connected: "text-success", degraded: "text-warning", error: "text-destructive", configured: "text-primary", not_configured: "text-muted-foreground",
@@ -33,6 +34,8 @@ function Fontes() {
   const syncCg = useServerFn(syncCoinGecko);
   const testDl = useServerFn(testDefiLlama);
   const syncDl = useServerFn(syncDefiLlama);
+  const testGh = useServerFn(testGitHub);
+  const syncGh = useServerFn(syncGitHubDevelopment);
   const [busy, setBusy] = useState<string | null>(null);
 
   const q = useQuery({
@@ -42,7 +45,8 @@ function Fontes() {
       const { data: runs } = await supabase.from("collection_runs").select("*").order("started_at", { ascending: false }).limit(15);
       const { count: obs } = await supabase.from("market_observations").select("*", { count: "exact", head: true }).eq("source_provider", "coingecko");
       const { count: protos } = await supabase.from("protocols").select("*", { count: "exact", head: true });
-      return { sources: sources ?? [], runs: runs ?? [], obs: obs ?? 0, protos: protos ?? 0 };
+      const { count: repos } = await supabase.from("development_repositories").select("*", { count: "exact", head: true });
+      return { sources: sources ?? [], runs: runs ?? [], obs: obs ?? 0, protos: protos ?? 0, repos: repos ?? 0 };
     },
   });
 
@@ -86,6 +90,28 @@ function Fontes() {
     }
   }
 
+  async function runGh(kind: "test" | "sync") {
+    setBusy(`gh-${kind}`);
+    try {
+      if (kind === "test") {
+        const r = await testGh();
+        r.ok
+          ? toast.success(`GitHub API respondeu (Restam ${r.remaining} requisições${r.hasToken ? " - com token" : " públicas"}).`)
+          : toast.error(r.error ?? "Falha no GitHub");
+      } else {
+        const r = await syncGh({ data: { limit: 25 } });
+        r.status === "error"
+          ? toast.error(r.error ?? "Falha na coleta GitHub")
+          : toast.success(`GitHub ${r.status}: ${r.inserted} repositórios novos, ${r.updated} atualizados.`);
+      }
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(null);
+      qc.invalidateQueries();
+    }
+  }
+
   return (
     <>
       <PageHeader title="Fontes de Dados" subtitle="Coleta manual sob demanda. Nenhuma tarefa automática está ativa." />
@@ -94,6 +120,7 @@ function Fontes() {
           const info = INFO[s.provider];
           const isCg = s.provider === "coingecko";
           const isDl = s.provider === "defillama";
+          const isGh = s.provider === "github";
           return (
             <div key={s.id} className="rounded-lg border bg-card p-4">
               <div className="flex items-start justify-between gap-2">
@@ -108,6 +135,7 @@ function Fontes() {
                 <dt className="text-muted-foreground">Último sucesso</dt><dd>{fmtDate(s.last_success_at)}</dd>
                 {isCg && s.data_domain === "market" && (<><dt className="text-muted-foreground">Observações</dt><dd>{q.data?.obs}</dd></>)}
                 {isDl && s.data_domain === "defi" && (<><dt className="text-muted-foreground">Protocolos no banco</dt><dd>{q.data?.protos}</dd></>)}
+                {isGh && s.data_domain === "development" && (<><dt className="text-muted-foreground">Repositórios no banco</dt><dd>{q.data?.repos}</dd></>)}
               </dl>
               {s.last_error_safe && <p className="mt-2 text-xs text-destructive">{s.last_error_safe}</p>}
               {info?.note && <p className="mt-2 text-xs text-muted-foreground">{info.note}</p>}
@@ -131,7 +159,17 @@ function Fontes() {
                   </Button>
                 </div>
               )}
-              {(isCg || isDl) && !isAdmin && <p className="mt-2 text-xs text-muted-foreground">Somente administradores podem coletar.</p>}
+              {isGh && s.data_domain === "development" && (
+                <div className="mt-3 flex gap-2">
+                  <Button size="sm" variant="outline" disabled={!isAdmin || !!busy} onClick={() => runGh("test")}>
+                    {busy === "gh-test" ? "Testando…" : "Testar conexão"}
+                  </Button>
+                  <Button size="sm" disabled={!isAdmin || !!busy} onClick={() => runGh("sync")}>
+                    {busy === "gh-sync" ? "Coletando…" : "Sincronizar repositórios"}
+                  </Button>
+                </div>
+              )}
+              {(isCg || isDl || isGh) && !isAdmin && <p className="mt-2 text-xs text-muted-foreground">Somente administradores podem coletar.</p>}
             </div>
           );
         })}
