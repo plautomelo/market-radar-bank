@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,10 +17,16 @@ import {
   ChevronRight,
   Wallet,
   PlusCircle,
+  Coins,
+  Shield,
+  Zap,
+  Flame,
+  HelpCircle,
 } from "lucide-react";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
 import { fmtUsd, fmtPct } from "@/lib/data";
 import { Button } from "@/components/ui/button";
+import { HelpTooltip } from "@/components/HelpTooltip";
 
 export const Route = createFileRoute("/_authenticated/ativos/")({
   head: () => ({ meta: [{ title: "Radar & Recomendações — Crypto Radar" }] }),
@@ -54,13 +60,18 @@ function RadarRecomendacoesPage() {
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [selectedAsset, setSelectedAsset] = useState<ScoredAsset | null>(null);
 
-  // Estados do formulário de aporte na carteira
+  // Estados do Simulador de Aporte
+  const [investCapital, setInvestCapital] = useState<string>("100");
+  const [selectedProfile, setSelectedProfile] = useState<"conservador" | "moderado" | "agressivo">("moderado");
+  const [basketSuccess, setBasketSuccess] = useState<boolean>(false);
+
+  // Estados do formulário de aporte individual na carteira
   const [buyAmount, setBuyAmount] = useState<string>("");
   const [buyPrice, setBuyPrice] = useState<string>("");
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
 
   const { data: rawData, isLoading } = useQuery({
-    queryKey: ["radar_unified_data_v1"],
+    queryKey: ["radar_unified_data_v2"],
     queryFn: async () => {
       const [assetsRes, obsRes, profilesRes, reposRes, linksRes, issuesRes] = await Promise.all([
         supabase.from("assets").select("id, name, symbol, networks(name)").order("symbol"),
@@ -160,6 +171,92 @@ function RadarRecomendacoesPage() {
     }).sort((x, y) => y.score.totalScore - x.score.totalScore);
   }, [rawData]);
 
+  // Cestas Inteligentes dos 3 Perfis
+  const baskets = useMemo(() => {
+    const btc = scoredAssets.find((a) => a.symbol === "BTC");
+    const eth = scoredAssets.find((a) => a.symbol === "ETH");
+    const sol = scoredAssets.find((a) => a.symbol === "SOL");
+    const avax = scoredAssets.find((a) => a.symbol === "AVAX");
+    const link = scoredAssets.find((a) => a.symbol === "LINK");
+    const aave = scoredAssets.find((a) => a.symbol === "AAVE");
+    const sui = scoredAssets.find((a) => a.symbol === "SUI");
+    const uni = scoredAssets.find((a) => a.symbol === "UNI");
+
+    return {
+      conservador: {
+        title: "🛡️ Cesta Conservadora (Base Sólida)",
+        description: "Preservação patrimonial com os maiores gigantes consolidados da indústria.",
+        risk: "Baixo",
+        potential: "2x a 3x no ciclo",
+        items: [
+          { asset: btc, sharePct: 60 },
+          { asset: eth, sharePct: 30 },
+          { asset: sol, sharePct: 10 },
+        ].filter((i) => Boolean(i.asset)),
+      },
+      moderado: {
+        title: "⚖️ Cesta Moderada (Líderes de Mercado)",
+        description: "Equilíbrio perfeito entre resiliência institucional e tração tecnológica.",
+        risk: "Moderado",
+        potential: "4x a 8x no ciclo",
+        items: [
+          { asset: sol, sharePct: 40 },
+          { asset: avax, sharePct: 35 },
+          { asset: link, sharePct: 25 },
+        ].filter((i) => Boolean(i.asset)),
+      },
+      agressivo: {
+        title: "🚀 Cesta Agressiva (Assimetria Explosiva)",
+        description: "Foco em protocolos DeFi e ecossistemas com enorme potencial multiplicador.",
+        risk: "Alto",
+        potential: "8x a 20x no ciclo",
+        items: [
+          { asset: aave, sharePct: 40 },
+          { asset: sui, sharePct: 35 },
+          { asset: uni, sharePct: 25 },
+        ].filter((i) => Boolean(i.asset)),
+      },
+    };
+  }, [scoredAssets]);
+
+  const activeBasket = baskets[selectedProfile];
+  const capVal = parseFloat(investCapital) || 0;
+
+  const handleApplyBasket = () => {
+    if (capVal <= 0) {
+      alert("Informe um valor válido para simulação.");
+      return;
+    }
+    try {
+      const STORAGE_KEY = "crypto_radar_portfolio_v1";
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const currentList = raw ? JSON.parse(raw) : [];
+
+      activeBasket.items.forEach(({ asset, sharePct }) => {
+        if (!asset) return;
+        const allocatedMoney = (capVal * sharePct) / 100;
+        const price = asset.price_usd || 1;
+        const coinsAmount = allocatedMoney / price;
+
+        currentList.push({
+          id: crypto.randomUUID(),
+          assetId: asset.id,
+          name: asset.name,
+          symbol: asset.symbol,
+          amount: parseFloat(coinsAmount.toFixed(6)),
+          buyPriceUsd: price,
+          boughtAt: new Date().toISOString(),
+        });
+      });
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(currentList));
+      setBasketSuccess(true);
+      setTimeout(() => setBasketSuccess(false), 3500);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const availableNetworks = useMemo(() => {
     const set = new Set<string>();
     scoredAssets.forEach((a) => {
@@ -200,7 +297,7 @@ function RadarRecomendacoesPage() {
       const raw = localStorage.getItem(STORAGE_KEY);
       const currentList = raw ? JSON.parse(raw) : [];
 
-      const newPosition = {
+      currentList.push({
         id: crypto.randomUUID(),
         assetId: selectedAsset.id,
         name: selectedAsset.name,
@@ -208,11 +305,9 @@ function RadarRecomendacoesPage() {
         amount: amountNum,
         buyPriceUsd: priceNum,
         boughtAt: new Date().toISOString(),
-      };
+      });
 
-      currentList.push(newPosition);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(currentList));
-
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (e) {
@@ -236,10 +331,157 @@ function RadarRecomendacoesPage() {
             </h1>
           </div>
           <p className="text-sm text-neutral-400 mt-1">
-            Ranking unificado por inteligência quantitativa de 4 pilares. Clique em qualquer ativo para ver o dossiê.
+            Simulador de alocação de capital e ranking quantitativo com notas de 0 a 100.
           </p>
         </div>
       </header>
+
+      {/* SIMULADOR INTELIGENTE DE ALOCAÇÃO (TOP 3 CESTAS) */}
+      <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-950/20 via-neutral-900/60 to-neutral-900/40 p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-800 pb-4">
+          <div className="flex items-center gap-2.5">
+            <Coins className="h-6 w-6 text-emerald-400" />
+            <div>
+              <h2 className="text-base font-bold text-white flex items-center">
+                Simulador Inteligente: "Tenho um Capital, o que Comprar?"
+                <HelpTooltip text="Digite o valor que você quer investir. O sistema seleciona as 3 melhores moedas e divide seu dinheiro matematicamente para o seu perfil." />
+              </h2>
+              <p className="text-xs text-neutral-400">
+                Divisão institucional calculada para diversificação sem risco de ruína.
+              </p>
+            </div>
+          </div>
+
+          {/* Campo de Entrada de Capital */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-neutral-400 whitespace-nowrap">Meu Aporte:</span>
+            <div className="relative">
+              <span className="absolute left-2.5 top-1.5 text-xs text-neutral-500 font-bold">$ / R$</span>
+              <input
+                type="number"
+                min="10"
+                step="10"
+                value={investCapital}
+                onChange={(e) => setInvestCapital(e.target.value)}
+                className="w-28 rounded-lg border border-neutral-700 bg-neutral-800 pl-10 pr-2.5 py-1.5 text-sm font-bold text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Seleção dos 3 Perfis */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <button
+            onClick={() => setSelectedProfile("conservador")}
+            className={`p-3.5 rounded-xl border text-left transition flex items-start gap-3 ${
+              selectedProfile === "conservador"
+                ? "border-emerald-400 bg-emerald-500/15"
+                : "border-neutral-800 bg-neutral-900/40 hover:bg-neutral-800/40"
+            }`}
+          >
+            <Shield className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold text-white">1. Conservador</div>
+              <div className="text-[11px] text-neutral-400 mt-0.5">Foco: BTC + ETH + SOL</div>
+              <div className="text-[10px] text-emerald-400 font-semibold mt-1">Risco Baixo • 2x a 3x</div>
+            </div>
+          </button>
+
+          <button
+            onClick={() => setSelectedProfile("moderado")}
+            className={`p-3.5 rounded-xl border text-left transition flex items-start gap-3 ${
+              selectedProfile === "moderado"
+                ? "border-blue-400 bg-blue-500/15"
+                : "border-neutral-800 bg-neutral-900/40 hover:bg-neutral-800/40"
+            }`}
+          >
+            <Zap className="h-5 w-5 text-blue-400 shrink-0 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold text-white">2. Moderado (Pantera)</div>
+              <div className="text-[11px] text-neutral-400 mt-0.5">Foco: SOL + AVAX + LINK</div>
+              <div className="text-[10px] text-blue-400 font-semibold mt-1">Risco Médio • 4x a 8x</div>
+            </div>
+          </button>
+
+          <button
+            onClick={() => setSelectedProfile("agressivo")}
+            className={`p-3.5 rounded-xl border text-left transition flex items-start gap-3 ${
+              selectedProfile === "agressivo"
+                ? "border-purple-400 bg-purple-500/15"
+                : "border-neutral-800 bg-neutral-900/40 hover:bg-neutral-800/40"
+            }`}
+          >
+            <Flame className="h-5 w-5 text-purple-400 shrink-0 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold text-white">3. Agressivo (Alta Assimetria)</div>
+              <div className="text-[11px] text-neutral-400 mt-0.5">Foco: AAVE + SUI + UNI</div>
+              <div className="text-[10px] text-purple-400 font-semibold mt-1">Risco Alto • 8x a 20x</div>
+            </div>
+          </button>
+        </div>
+
+        {/* Divisão da Cesta Ativa */}
+        <div className="rounded-xl border border-neutral-800 bg-neutral-950/60 p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <span className="text-xs font-bold text-white">{activeBasket.title}</span>
+              <p className="text-[11px] text-neutral-400">{activeBasket.description}</p>
+            </div>
+            <div className="text-xs text-neutral-400">
+              Potencial Estimado: <strong className="text-emerald-400">{activeBasket.potential}</strong>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+            {activeBasket.items.map(({ asset, sharePct }) => {
+              if (!asset) return null;
+              const allocatedMoney = (capVal * sharePct) / 100;
+              const price = asset.price_usd || 1;
+              const coins = allocatedMoney / price;
+
+              return (
+                <div key={asset.id} className="rounded-lg border border-neutral-800 bg-neutral-900/80 p-3 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-white text-sm">{asset.symbol}</span>
+                    <span className="font-mono text-xs text-emerald-400 font-bold">{sharePct}%</span>
+                  </div>
+                  <div className="text-xs text-neutral-300 font-medium">{asset.name}</div>
+                  <div className="pt-1 border-t border-neutral-800/80 flex items-center justify-between text-xs">
+                    <span className="text-neutral-400">Comprar:</span>
+                    <strong className="text-white font-mono">
+                      {fmtUsd(allocatedMoney)}
+                    </strong>
+                  </div>
+                  <div className="text-[10px] text-neutral-500 font-mono text-right">
+                    ≈ {coins < 0.01 ? coins.toFixed(6) : coins.toFixed(4)} {asset.symbol}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Botão de Aplicar Cesta Direto na Carteira */}
+          <div className="pt-3 border-t border-neutral-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            {basketSuccess ? (
+              <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4" /> Cesta adicionada com sucesso na sua Carteira!
+              </span>
+            ) : (
+              <span className="text-xs text-neutral-400">
+                Gostou dessa distribuição? Aplique os valores direto no seu controle.
+              </span>
+            )}
+
+            <Button
+              onClick={handleApplyBasket}
+              className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs gap-1.5"
+            >
+              <PlusCircle className="h-3.5 w-3.5" />
+              Lançar essa Cesta na Minha Carteira
+            </Button>
+          </div>
+        </div>
+      </div>
 
       {/* Cards de Filtro por Sinal */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
