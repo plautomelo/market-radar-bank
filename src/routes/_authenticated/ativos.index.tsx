@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/AppShell";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { MATURITY_LABEL, fmtPct, fmtUsd } from "@/lib/data";
+import { calculateAssetScore } from "@/lib/scoring";
 
 export const Route = createFileRoute("/_authenticated/ativos/")({
   head: () => ({ meta: [{ title: "Radar de Ativos — Crypto Radar" }] }),
@@ -65,13 +66,26 @@ function Radar() {
       if (ids.length) {
         const { data: obs } = await supabase
           .from("market_observations")
-          .select("asset_id, price_usd, market_cap, price_change_24h, observed_at")
+          .select("asset_id, price_usd, market_cap, volume_24h, price_change_24h, observed_at")
           .in("asset_id", ids)
           .order("observed_at", { ascending: false })
           .limit(ids.length * 10);
         for (const o of obs ?? []) if (!latest.has(o.asset_id)) latest.set(o.asset_id, o);
       }
-      return { rows: rows.map((r) => ({ ...r, m: latest.get(r.id) })), count: count ?? 0 };
+      return {
+        rows: rows.map((r) => {
+          const m = latest.get(r.id);
+          const score = calculateAssetScore({
+            name: r.name,
+            symbol: r.symbol,
+            marketCapUsd: m ? Number(m.market_cap) : null,
+            volume24hUsd: m ? Number(m.volume_24h) : null,
+            maturityStatus: r.maturity,
+          });
+          return { ...r, m, score };
+        }),
+        count: count ?? 0,
+      };
     },
   });
 
@@ -109,32 +123,85 @@ function Radar() {
       <div className="overflow-x-auto rounded-lg border bg-card">
         <table className="w-full text-left text-sm">
           <thead className="font-mono text-[11px] uppercase text-muted-foreground">
-            <tr>{["Ativo", "Rede", "Tipo", "Maturidade", "Preço", "Cap. mercado", "24h"].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr>
+            <tr>
+              {["Ativo", "Sinal & Recomendação", "Score", "Rede", "Preço", "Cap. mercado", "24h"].map((h) => (
+                <th key={h} className="px-3 py-2">{h}</th>
+              ))}
+            </tr>
           </thead>
           <tbody>
-            {q.data?.rows.map((r) => (
-              <tr key={r.id} className="border-t hover:bg-muted/40">
-                <td className="px-3 py-2">
-                  <Link to="/ativos/$assetId" params={{ assetId: r.id }} className="hover:text-primary">
-                    <span className="font-medium">{r.name}</span> <span className="font-mono text-xs text-muted-foreground">{r.symbol}</span>
-                  </Link>
+            {q.data?.rows.map((r) => {
+              const sig = r.score?.signal;
+              return (
+                <tr key={r.id} className="border-t hover:bg-muted/40 transition">
+                  <td className="px-3 py-2">
+                    <Link to="/ativos/$assetId" params={{ assetId: r.id }} className="hover:text-primary">
+                      <span className="font-medium text-white">{r.name}</span>{" "}
+                      <span className="font-mono text-xs text-muted-foreground">{r.symbol}</span>
+                    </Link>
+                  </td>
+
+                  {/* Sinal Institucional */}
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                        sig === "FORTE COMPRA"
+                          ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                          : sig === "COMPRA MODERADA"
+                          ? "bg-blue-500/20 text-blue-400 border border-blue-500/30"
+                          : sig === "NEUTRO"
+                          ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
+                          : "bg-red-500/20 text-red-400 border border-red-500/30"
+                      }`}
+                    >
+                      {sig}
+                    </span>
+                  </td>
+
+                  {/* Score */}
+                  <td className="px-3 py-2">
+                    <span
+                      className={`font-mono text-xs font-black ${
+                        (r.score?.totalScore ?? 0) >= 78
+                          ? "text-emerald-400"
+                          : (r.score?.totalScore ?? 0) >= 60
+                          ? "text-blue-400"
+                          : (r.score?.totalScore ?? 0) >= 42
+                          ? "text-amber-400"
+                          : "text-red-400"
+                      }`}
+                    >
+                      {r.score?.totalScore ?? "—"}/100
+                    </span>
+                  </td>
+
+                  <td className="px-3 py-2 text-xs text-neutral-400">{r.networks?.name}</td>
+                  <td className="px-3 py-2 font-mono text-xs">{fmtUsd(r.m?.price_usd)}</td>
+                  <td className="px-3 py-2 font-mono text-xs">{fmtUsd(r.m?.market_cap, true)}</td>
+                  <td className={`px-3 py-2 font-mono text-xs ${(r.m?.price_change_24h ?? 0) >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                    {fmtPct(r.m?.price_change_24h)}
+                  </td>
+                </tr>
+              );
+            })}
+            {q.data?.rows.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">
+                  Nenhum ativo encontrado.
                 </td>
-                <td className="px-3 py-2 text-xs">{r.networks?.name}</td>
-                <td className="px-3 py-2 font-mono text-xs">{r.asset_kind}</td>
-                <td className="px-3 py-2 text-xs">{MATURITY_LABEL[r.maturity]}</td>
-                <td className="px-3 py-2 font-mono text-xs">{fmtUsd(r.m?.price_usd)}</td>
-                <td className="px-3 py-2 font-mono text-xs">{fmtUsd(r.m?.market_cap, true)}</td>
-                <td className={`px-3 py-2 font-mono text-xs ${(r.m?.price_change_24h ?? 0) >= 0 ? "text-success" : "text-destructive"}`}>{fmtPct(r.m?.price_change_24h)}</td>
               </tr>
-            ))}
-            {q.data?.rows.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">Nenhum ativo encontrado.</td></tr>}
+            )}
           </tbody>
         </table>
       </div>
       <div className="mt-3 flex items-center justify-end gap-2 text-sm">
-        <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Anterior</Button>
+        <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
+          Anterior
+        </Button>
         <span className="font-mono text-xs">{page + 1} / {pages}</span>
-        <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Próxima</Button>
+        <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
+          Próxima
+        </Button>
       </div>
     </>
   );
