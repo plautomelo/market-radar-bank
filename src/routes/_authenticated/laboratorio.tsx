@@ -4,16 +4,12 @@ import { useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   FlaskConical,
-  TrendingUp,
-  ShieldCheck,
-  Code2,
-  Layers,
   Sparkles,
   Sliders,
-  AlertCircle,
+  TrendingUp,
+  Search,
 } from "lucide-react";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
-import { fmtUsd } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/laboratorio")({
   component: LaboratorioPage,
@@ -42,9 +38,8 @@ function LaboratorioPage() {
   const [searchTerm, setSearchTerm] = useState<string>("");
 
   const { data: rawData, isLoading } = useQuery({
-    queryKey: ["lab_research_data_v2"],
+    queryKey: ["lab_research_data_v3"],
     queryFn: async () => {
-      // Consultas paralelas diretas e robustas
       const [assetsRes, obsRes, profilesRes, reposRes, linksRes, issuesRes] = await Promise.all([
         supabase.from("assets").select("id, name, symbol").order("symbol"),
         supabase.from("market_observations").select("asset_id, market_cap, volume_24h, observed_at").order("observed_at", { ascending: false }),
@@ -68,11 +63,10 @@ function LaboratorioPage() {
   const scoredAssets: ScoredAsset[] = useMemo(() => {
     if (!rawData) return [];
 
-    // Mapeamentos rápidos O(1)
     const obsMap = new Map<string, any>();
     rawData.observations.forEach((o) => {
       if (o.asset_id && !obsMap.has(o.asset_id)) {
-        obsMap.set(o.asset_id, o); // Primeiro é o mais recente
+        obsMap.set(o.asset_id, o);
       }
     });
 
@@ -108,6 +102,8 @@ function LaboratorioPage() {
       const openIssues = issuesMap.get(a.id) || 0;
 
       const score = calculateAssetScore({
+        name: a.name,
+        symbol: a.symbol,
         marketCapUsd: obs ? Number(obs.market_cap) : null,
         volume24hUsd: obs ? Number(obs.volume_24h) : null,
         maturityStatus: profile?.maturity_status,
@@ -172,60 +168,91 @@ function LaboratorioPage() {
 
       {/* Cards de Distribuição de Sinais */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
+        <button
+          onClick={() => setFilterSignal(filterSignal === "FORTE COMPRA" ? "all" : "FORTE COMPRA")}
+          className={`rounded-xl border p-4 text-left transition ${
+            filterSignal === "FORTE COMPRA"
+              ? "border-emerald-400 bg-emerald-500/20"
+              : "border-emerald-500/20 bg-emerald-500/5 hover:bg-emerald-500/10"
+          }`}
+        >
           <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
             🟢 Forte Compra
           </span>
           <div className="mt-2 text-2xl font-bold text-white">{strongBuyCount}</div>
-          <p className="text-xs text-neutral-500 mt-1">Score ≥ 80 pts</p>
-        </div>
+          <p className="text-xs text-neutral-500 mt-1">Score ≥ 78 pts</p>
+        </button>
 
-        <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-4">
+        <button
+          onClick={() => setFilterSignal(filterSignal === "COMPRA MODERADA" ? "all" : "COMPRA MODERADA")}
+          className={`rounded-xl border p-4 text-left transition ${
+            filterSignal === "COMPRA MODERADA"
+              ? "border-blue-400 bg-blue-500/20"
+              : "border-blue-500/20 bg-blue-500/5 hover:bg-blue-500/10"
+          }`}
+        >
           <span className="text-[10px] font-bold uppercase tracking-wider text-blue-400">
             🔵 Compra Moderada
           </span>
           <div className="mt-2 text-2xl font-bold text-white">{buyCount}</div>
-          <p className="text-xs text-neutral-500 mt-1">Score 65 a 79 pts</p>
-        </div>
+          <p className="text-xs text-neutral-500 mt-1">Score 60 a 77 pts</p>
+        </button>
 
-        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+        <button
+          onClick={() => setFilterSignal(filterSignal === "NEUTRO" ? "all" : "NEUTRO")}
+          className={`rounded-xl border p-4 text-left transition ${
+            filterSignal === "NEUTRO"
+              ? "border-amber-400 bg-amber-500/20"
+              : "border-amber-500/20 bg-amber-500/5 hover:bg-amber-500/10"
+          }`}
+        >
           <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
             🟡 Neutro / Manter
           </span>
           <div className="mt-2 text-2xl font-bold text-white">{neutralCount}</div>
-          <p className="text-xs text-neutral-500 mt-1">Score 45 a 64 pts</p>
-        </div>
+          <p className="text-xs text-neutral-500 mt-1">Score 42 a 59 pts</p>
+        </button>
 
-        <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-4">
+        <button
+          onClick={() => setFilterSignal(filterSignal === "ALTO RISCO" ? "all" : "ALTO RISCO")}
+          className={`rounded-xl border p-4 text-left transition ${
+            filterSignal === "ALTO RISCO"
+              ? "border-red-400 bg-red-500/20"
+              : "border-red-500/20 bg-red-500/5 hover:bg-red-500/10"
+          }`}
+        >
           <span className="text-[10px] font-bold uppercase tracking-wider text-red-400">
             🔴 Alto Risco / Evitar
           </span>
           <div className="mt-2 text-2xl font-bold text-white">{riskCount}</div>
-          <p className="text-xs text-neutral-500 mt-1">Score &lt; 45 pts</p>
-        </div>
+          <p className="text-xs text-neutral-500 mt-1">Score &lt; 42 pts</p>
+        </button>
       </div>
 
-      {/* Controles de Filtro e Tese */}
+      {/* Controles de Filtro e Busca */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <input
-            type="text"
-            placeholder="Buscar ativo por nome ou símbolo..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 w-64"
-          />
+          <div className="relative">
+            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-neutral-500" />
+            <input
+              type="text"
+              placeholder="Buscar ativo por nome ou símbolo..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="rounded-lg border border-neutral-700 bg-neutral-800 pl-8 pr-3 py-1.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 w-64"
+            />
+          </div>
 
           <select
             value={filterSignal}
             onChange={(e) => setFilterSignal(e.target.value)}
             className="rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
           >
-            <option value="all">Todos os Sinais</option>
-            <option value="FORTE COMPRA">🟢 Forte Compra</option>
-            <option value="COMPRA MODERADA">🔵 Compra Moderada</option>
-            <option value="NEUTRO">🟡 Neutro</option>
-            <option value="ALTO RISCO">🔴 Alto Risco</option>
+            <option value="all">Todos os Sinais ({scoredAssets.length})</option>
+            <option value="FORTE COMPRA">🟢 Forte Compra ({strongBuyCount})</option>
+            <option value="COMPRA MODERADA">🔵 Compra Moderada ({buyCount})</option>
+            <option value="NEUTRO">🟡 Neutro ({neutralCount})</option>
+            <option value="ALTO RISCO">🔴 Alto Risco ({riskCount})</option>
           </select>
         </div>
 
@@ -252,7 +279,7 @@ function LaboratorioPage() {
               <tr>
                 <th className="px-4 py-3">Ranking & Ativo</th>
                 <th className="px-4 py-3 text-center">Score Geral</th>
-                <th className="px-4 py-3">Sinal Gerado</th>
+                <th className="px-4 py-3">Sinal Institucional</th>
                 <th className="px-4 py-3">Breakdown dos 4 Pilares</th>
                 <th className="px-4 py-3">Tese & Justificativas</th>
               </tr>
@@ -289,7 +316,19 @@ function LaboratorioPage() {
 
                       <td className="px-4 py-3 text-center">
                         <div className="inline-flex flex-col items-center">
-                          <span className="text-xl font-black text-white">{s.totalScore}</span>
+                          <span
+                            className={`text-xl font-black ${
+                              s.totalScore >= 78
+                                ? "text-emerald-400"
+                                : s.totalScore >= 60
+                                ? "text-blue-400"
+                                : s.totalScore >= 42
+                                ? "text-amber-400"
+                                : "text-red-400"
+                            }`}
+                          >
+                            {s.totalScore}
+                          </span>
                           <span className="text-[10px] text-neutral-500">/ 100</span>
                         </div>
                       </td>
