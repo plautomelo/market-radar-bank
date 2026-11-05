@@ -14,11 +14,10 @@ const live = [
   { to: "/relatorios", label: "Minha Carteira", icon: FileText },
   { to: "/fontes", label: "Conexões & Fontes", icon: Plug },
   { to: "/qualidade", label: "Qualidade dos Dados", icon: ShieldCheck },
+  { to: "/configuracoes", label: "Configurações", icon: Settings },
 ] as const;
 
-const soon = [
-  { label: "Configurações", icon: Settings },
-];
+const soon: readonly { label: string; icon: any }[] = [];
 
 export function AppShell() {
   const [open, setOpen] = useState(false);
