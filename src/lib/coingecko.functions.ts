@@ -312,10 +312,10 @@ export const enrichAsset = createServerFn({ method: "POST" })
       .update({ description: desc, website, launch_date: launch, category, maturity: maturityFromLaunch(launch) })
       .eq("id", data.assetId);
     const social: Record<string, string> = {};
-    if (c?.links?.twitter_screen_name) social.twitter = `https://x.com/${c.links.twitter_screen_name}`;
-    if (c?.links?.subreddit_url) social.reddit = c.links.subreddit_url;
+    if (c?.links?.twitter_screen_name) social["twitter"] = `https://x.com/${c.links.twitter_screen_name}`;
+    if (c?.links?.subreddit_url) social["reddit"] = c.links.subreddit_url;
     const gh = c?.links?.repos_url?.github?.filter((u: string) => u) ?? [];
-    if (gh[0]) social.github = gh[0];
+    if (gh[0]) social["github"] = gh[0];
     await db.from("project_profiles").upsert(
       {
         asset_id: data.assetId,
