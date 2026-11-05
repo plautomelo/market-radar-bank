@@ -23,9 +23,8 @@ interface ScoredAsset {
   id: string;
   name: string;
   symbol: string;
-  coingecko_id: string;
-  market_cap_usd: number | null;
-  volume_24h_usd: number | null;
+  market_cap: number | null;
+  volume_24h: number | null;
   maturity_status: string | null;
   genesis_date: string | null;
   has_whitepaper: boolean;
@@ -43,38 +42,44 @@ function LaboratorioPage() {
   const [searchTerm, setSearchTerm] = useState<string>("");
 
   const { data: rawData, isLoading } = useQuery({
-    queryKey: ["lab_research_data"],
+    queryKey: ["lab_research_data_v2"],
     queryFn: async () => {
-      // 1. Ativos e observações de mercado
-      const { data: assets, error: aErr } = await supabase
-        .from("assets")
-        .select(`
-          id,
-          name,
-          symbol,
-          coingecko_id,
-          market_observations(market_cap_usd, volume_24h_usd, observed_at),
-          project_profiles(genesis_date, whitepaper_url, maturity_status),
-          data_quality_issues(id, resolution_status)
-        `);
-      if (aErr) throw aErr;
+      // Consultas paralelas diretas e robustas
+      const [assetsRes, obsRes, profilesRes, reposRes, linksRes, issuesRes] = await Promise.all([
+        supabase.from("assets").select("id, name, symbol").order("symbol"),
+        supabase.from("market_observations").select("asset_id, market_cap, volume_24h, observed_at").order("observed_at", { ascending: false }),
+        supabase.from("project_profiles").select("asset_id, genesis_date, whitepaper_url, maturity_status"),
+        supabase.from("development_repositories").select("asset_id, stars_count, forks_count, last_pushed_at"),
+        supabase.from("protocol_asset_links").select("asset_id, protocol_id, protocols(tvl_usd)"),
+        supabase.from("data_quality_issues").select("entity_id, resolution_status"),
+      ]);
 
-      // 2. Repositórios GitHub
-      const { data: repos } = await supabase
-        .from("development_repositories")
-        .select("asset_id, stars_count, forks_count, last_pushed_at");
-
-      // 3. Protocolos DeFi
-      const { data: links } = await supabase
-        .from("protocol_asset_links")
-        .select("asset_id, protocol_id, protocols(tvl_usd)");
-
-      return { assets: assets || [], repos: repos || [], links: links || [] };
+      return {
+        assets: assetsRes.data || [],
+        observations: obsRes.data || [],
+        profiles: profilesRes.data || [],
+        repos: reposRes.data || [],
+        links: linksRes.data || [],
+        issues: issuesRes.data || [],
+      };
     },
   });
 
   const scoredAssets: ScoredAsset[] = useMemo(() => {
     if (!rawData) return [];
+
+    // Mapeamentos rápidos O(1)
+    const obsMap = new Map<string, any>();
+    rawData.observations.forEach((o) => {
+      if (o.asset_id && !obsMap.has(o.asset_id)) {
+        obsMap.set(o.asset_id, o); // Primeiro é o mais recente
+      }
+    });
+
+    const profilesMap = new Map<string, any>();
+    rawData.profiles.forEach((p) => {
+      if (p.asset_id) profilesMap.set(p.asset_id, p);
+    });
 
     const reposMap = new Map<string, any>();
     rawData.repos.forEach((r) => {
@@ -88,18 +93,23 @@ function LaboratorioPage() {
       }
     });
 
+    const issuesMap = new Map<string, number>();
+    rawData.issues.forEach((i: any) => {
+      if (i.entity_id && i.resolution_status === "open") {
+        issuesMap.set(i.entity_id, (issuesMap.get(i.entity_id) || 0) + 1);
+      }
+    });
+
     return rawData.assets.map((a: any) => {
-      const latestObs = a.market_observations?.[0] || null;
-      const profile = a.project_profiles?.[0] || null;
+      const obs = obsMap.get(a.id);
+      const profile = profilesMap.get(a.id);
       const repo = reposMap.get(a.id);
       const tvl = tvlMap.get(a.id) || null;
-      const openIssues = (a.data_quality_issues || []).filter(
-        (i: any) => i.resolution_status === "open"
-      ).length;
+      const openIssues = issuesMap.get(a.id) || 0;
 
       const score = calculateAssetScore({
-        marketCapUsd: latestObs?.market_cap_usd,
-        volume24hUsd: latestObs?.volume_24h_usd,
+        marketCapUsd: obs ? Number(obs.market_cap) : null,
+        volume24hUsd: obs ? Number(obs.volume_24h) : null,
         maturityStatus: profile?.maturity_status,
         genesisDate: profile?.genesis_date,
         hasWhitepaper: Boolean(profile?.whitepaper_url),
@@ -114,9 +124,8 @@ function LaboratorioPage() {
         id: a.id,
         name: a.name,
         symbol: a.symbol,
-        coingecko_id: a.coingecko_id,
-        market_cap_usd: latestObs?.market_cap_usd,
-        volume_24h_usd: latestObs?.volume_24h_usd,
+        market_cap: obs ? Number(obs.market_cap) : null,
+        volume_24h: obs ? Number(obs.volume_24h) : null,
         maturity_status: profile?.maturity_status,
         genesis_date: profile?.genesis_date,
         has_whitepaper: Boolean(profile?.whitepaper_url),
