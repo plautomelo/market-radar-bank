@@ -10,9 +10,9 @@ import {
   Plug,
   ShieldCheck,
   FlaskConical,
-  Wallet,
+  FileText,
   Settings,
-  Logout,
+  LogOut,
   Menu,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,7 +23,7 @@ const live = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/ativos", label: "Radar de Ativos", icon: Radar },
   { to: "/laboratorio", label: "Laboratório", icon: FlaskConical },
-  { to: "/relatorios", label: "Minha Carteira", icon: Wallet },
+  { to: "/relatorios", label: "Minha Carteira", icon: FileText },
   { to: "/protocolos", label: "Protocolos e DeFi", icon: Layers },
   { to: "/desenvolvimento", label: "Desenvolvimento", icon: GitBranch },
   { to: "/qualidade", label: "Qualidade dos Dados", icon: ShieldCheck },
@@ -116,7 +116,7 @@ export function AppShell() {
               title="Sair"
               className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <Logout className="h-4 w-4" />
+              <LogOut className="h-4 w-4" />
             </button>
           </div>
         </div>
