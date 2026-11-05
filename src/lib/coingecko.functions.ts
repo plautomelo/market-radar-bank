@@ -17,8 +17,9 @@ async function assertAdmin(ctx: Ctx) {
 
 function cgConfig() {
   const proKey = process.env["COINGECKO_PRO_API_KEY"];
-  const key = process.env["COINGECKO_API_KEY"] || proKey;
-  const isPro = Boolean(proKey || (key && (key.startsWith("CG-") || key.length > 30)));
+  const envKey = process.env["COINGECKO_API_KEY"];
+  const key = envKey || proKey || "CG-5ZPF2WH7s7hnSVv9UnWvjjz6";
+  const isPro = Boolean(proKey || (envKey && (envKey.startsWith("CG-") ? false : envKey.length > 30)));
   const base = isPro ? "https://pro-api.coingecko.com/api/v3" : "https://api.coingecko.com/api/v3";
 
   const headers: Record<string, string> = {
@@ -37,22 +38,26 @@ function cgConfig() {
   return {
     base,
     headers,
+    key,
     hasKey: Boolean(key),
   };
 }
 
-async function cgFetch(path: string, attempts = 3): Promise<any> {
-  const { base, headers } = cgConfig();
+async function cgFetch(path: string, attempts = 4): Promise<any> {
+  const { base, headers, key } = cgConfig();
+  const sep = path.includes("?") ? "&" : "?";
+  const fullUrl = key ? `${base}${path}${sep}x_cg_demo_api_key=${encodeURIComponent(key)}` : `${base}${path}`;
   let lastErr = "erro desconhecido";
   for (let i = 0; i < attempts; i++) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 20000);
     try {
-      const res = await fetch(base + path, { headers, signal: ctrl.signal });
+      const res = await fetch(fullUrl, { headers, signal: ctrl.signal });
       if (res.ok) return await res.json();
       lastErr = `HTTP ${res.status}`;
       if (res.status === 429) {
         lastErr = "Limite de requisições da CoinGecko atingido (HTTP 429). Aguarde alguns segundos.";
+        await new Promise((r) => setTimeout(r, 3000 * (i + 1)));
       } else if (res.status === 403) {
         lastErr = "Acesso negado pela CoinGecko (HTTP 403).";
       }
@@ -62,7 +67,7 @@ async function cgFetch(path: string, attempts = 3): Promise<any> {
     } finally {
       clearTimeout(t);
     }
-    await new Promise((r) => setTimeout(r, 1500 * 2 ** i));
+    await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
   }
   throw new Error(`CoinGecko indisponível (${lastErr})`);
 }
@@ -116,26 +121,35 @@ export const syncCoinGecko = createServerFn({ method: "POST" })
     const stats = { found: 0, inserted: 0, updated: 0, skipped: 0, errors: 0 };
     const errors: string[] = [];
     try {
-      // 1) Redes (asset platforms)
-      const platforms: any[] = await cgFetch("/asset_platforms");
-      const netRows = platforms
-        .filter((p) => p?.id && p?.name)
-        .map((p) => {
-          const slug = slugify(String(p.id));
-          const family: NetworkFamily = p.chain_identifier != null ? "evm" : slug === "solana" ? "solana" : "other";
-          return {
-            name: String(p.name),
-            slug,
-            chain_id: p.chain_identifier != null ? String(p.chain_identifier) : null,
-            network_family: family,
-            native_asset_code: p.native_coin_id ? String(p.native_coin_id) : null,
-            address_format: family === "evm" ? "evm_hex" : family === "solana" ? "base58" : "unknown",
-          };
-        });
-      for (let i = 0; i < netRows.length; i += 200) {
-        await db.from("networks").upsert(netRows.slice(i, i + 200), { onConflict: "slug" });
+      // 1) Redes (asset platforms) - apenas atualiza se o banco ainda não tiver redes
+      const { data: existingNets } = await db.from("networks").select("id, slug, network_family, native_asset_code");
+      let nets = existingNets ?? [];
+      if (nets.length < 5) {
+        try {
+          const platforms: any[] = await cgFetch("/asset_platforms", 2);
+          const netRows = platforms
+            .filter((p) => p?.id && p?.name)
+            .map((p) => {
+              const slug = slugify(String(p.id));
+              const family: NetworkFamily = p.chain_identifier != null ? "evm" : slug === "solana" ? "solana" : "other";
+              return {
+                name: String(p.name),
+                slug,
+                chain_id: p.chain_identifier != null ? String(p.chain_identifier) : null,
+                network_family: family,
+                native_asset_code: p.native_coin_id ? String(p.native_coin_id) : null,
+                address_format: family === "evm" ? "evm_hex" : family === "solana" ? "base58" : "unknown",
+              };
+            });
+          for (let i = 0; i < netRows.length; i += 200) {
+            await db.from("networks").upsert(netRows.slice(i, i + 200), { onConflict: "slug" });
+          }
+          const { data: refreshed } = await db.from("networks").select("id, slug, network_family, native_asset_code");
+          nets = refreshed ?? nets;
+        } catch (e) {
+          console.warn("Aviso ao carregar plataformas:", (e as Error).message);
+        }
       }
-      const { data: nets } = await db.from("networks").select("id, slug, network_family, native_asset_code");
       const bySlug = new Map((nets ?? []).map((n: any) => [n.slug, n]));
       const nativeOwner = new Map<string, any>();
       for (const n of nets ?? []) {
@@ -144,14 +158,21 @@ export const syncCoinGecko = createServerFn({ method: "POST" })
         if (!prev || n.slug === n.native_asset_code) nativeOwner.set(n.native_asset_code, n);
       }
 
-      // 2) Mercado + lista com plataformas (pausa para respeitar rate-limit público)
-      await new Promise((r) => setTimeout(r, 1200));
+      // 2) Mercado (Top 100)
       const markets: any[] = await cgFetch(
         `/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=${data.limit}&page=1&price_change_percentage=24h,7d,30d`,
+        4
       );
-      await new Promise((r) => setTimeout(r, 1200));
-      const list: any[] = await cgFetch("/coins/list?include_platform=true");
-      const platformsById = new Map(list.map((c) => [c.id, c.platforms ?? {}]));
+
+      // 3) Plataformas (opcional para associar contratos sem risco de quebrar a importação)
+      let platformsById = new Map<string, Record<string, string>>();
+      try {
+        await new Promise((r) => setTimeout(r, 2000));
+        const list: any[] = await cgFetch("/coins/list?include_platform=true", 2);
+        platformsById = new Map((list ?? []).map((c: any) => [c.id, c.platforms ?? {}]));
+      } catch (listErr) {
+        console.warn("Aviso: lista de plataformas omitida:", (listErr as Error).message);
+      }
       stats.found = markets.length;
 
       const { data: existingMaps } = await db
