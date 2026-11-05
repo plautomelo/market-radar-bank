@@ -12,6 +12,7 @@ const live = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/ativos", label: "Radar de Ativos", icon: Radar },
   { to: "/laboratorio", label: "Laboratório", icon: FlaskConical },
+  { to: "/relatorios", label: "Relatórios", icon: FileText },
   { to: "/protocolos", label: "Protocolos e DeFi", icon: Layers },
   { to: "/desenvolvimento", label: "Desenvolvimento", icon: GitBranch },
   { to: "/qualidade", label: "Qualidade dos Dados", icon: ShieldCheck },
@@ -20,7 +21,6 @@ const live = [
 
 const soon = [
   { label: "Central de Dados", icon: Database },
-  { label: "Relatórios", icon: FileText },
   { label: "Configurações", icon: Settings },
 ];
 
