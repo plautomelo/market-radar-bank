@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { fmtDate, useIsAdmin } from "@/lib/data";
 import { syncCoinGecko, testCoinGecko } from "@/lib/coingecko.functions";
+import { syncDefiLlama, testDefiLlama } from "@/lib/defillama.functions";
 
 export const Route = createFileRoute("/_authenticated/fontes")({
   head: () => ({ meta: [{ title: "Fontes de Dados — Crypto Radar" }] }),
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/_authenticated/fontes")({
 const INFO: Record<string, { name: string; note?: string }> = {
   coingecko: { name: "CoinGecko" },
   coinmarketcap: { name: "CoinMarketCap", note: "Requer COINMARKETCAP_API_KEY. Integração prevista para a próxima etapa." },
-  defillama: { name: "DefiLlama", note: "API pública. Integração prevista para a próxima etapa." },
+  defillama: { name: "DefiLlama", note: "API pública e aberta. Sincroniza TVL, liquidez e protocolos DeFi." },
   github: { name: "GitHub", note: "Token opcional. Integração prevista para a próxima etapa." },
 };
 const STATUS_CLS: Record<string, string> = {
@@ -28,8 +29,10 @@ function Fontes() {
   const qc = useQueryClient();
   const me = useIsAdmin();
   const isAdmin = me.data?.role === "admin";
-  const test = useServerFn(testCoinGecko);
-  const sync = useServerFn(syncCoinGecko);
+  const testCg = useServerFn(testCoinGecko);
+  const syncCg = useServerFn(syncCoinGecko);
+  const testDl = useServerFn(testDefiLlama);
+  const syncDl = useServerFn(syncDefiLlama);
   const [busy, setBusy] = useState<string | null>(null);
 
   const q = useQuery({
@@ -38,21 +41,42 @@ function Fontes() {
       const { data: sources } = await supabase.from("data_sources").select("*").order("provider");
       const { data: runs } = await supabase.from("collection_runs").select("*").order("started_at", { ascending: false }).limit(15);
       const { count: obs } = await supabase.from("market_observations").select("*", { count: "exact", head: true }).eq("source_provider", "coingecko");
-      return { sources: sources ?? [], runs: runs ?? [], obs: obs ?? 0 };
+      const { count: protos } = await supabase.from("protocols").select("*", { count: "exact", head: true });
+      return { sources: sources ?? [], runs: runs ?? [], obs: obs ?? 0, protos: protos ?? 0 };
     },
   });
 
-  async function run(kind: "test" | "sync") {
-    setBusy(kind);
+  async function runCg(kind: "test" | "sync") {
+    setBusy(`cg-${kind}`);
     try {
       if (kind === "test") {
-        const r = await test();
-        r.ok ? toast.success(`CoinGecko respondeu${r.hasKey ? "" : " (sem chave — limite público)"}.`) : toast.error(r.error ?? "Falha");
+        const r = await testCg();
+        r.ok ? toast.success(`CoinGecko respondeu${r.hasKey ? " com chave ativa" : " (sem chave)"}.`) : toast.error(r.error ?? "Falha");
       } else {
-        const r = await sync({ data: { limit: 100 } });
+        const r = await syncCg({ data: { limit: 100 } });
         r.status === "error"
           ? toast.error(r.error ?? "Falha na coleta")
           : toast.success(`Coleta ${r.status}: ${r.inserted} novos, ${r.updated} atualizados, ${r.skipped} ignorados.`);
+      }
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(null);
+      qc.invalidateQueries();
+    }
+  }
+
+  async function runDl(kind: "test" | "sync") {
+    setBusy(`dl-${kind}`);
+    try {
+      if (kind === "test") {
+        const r = await testDl();
+        r.ok ? toast.success(`DefiLlama respondeu com sucesso (${r.count} protocolos disponíveis).`) : toast.error(r.error ?? "Falha na DefiLlama");
+      } else {
+        const r = await syncDl({ data: { limit: 100 } });
+        r.status === "error"
+          ? toast.error(r.error ?? "Falha na coleta DefiLlama")
+          : toast.success(`DefiLlama ${r.status}: ${r.inserted} protocolos novos, ${r.updated} atualizados, ${r.linked} vinculados a tokens.`);
       }
     } catch (e) {
       toast.error((e as Error).message);
@@ -69,6 +93,7 @@ function Fontes() {
         {q.data?.sources.map((s) => {
           const info = INFO[s.provider];
           const isCg = s.provider === "coingecko";
+          const isDl = s.provider === "defillama";
           return (
             <div key={s.id} className="rounded-lg border bg-card p-4">
               <div className="flex items-start justify-between gap-2">
@@ -81,21 +106,32 @@ function Fontes() {
               <dl className="mt-3 grid grid-cols-2 gap-1 text-xs">
                 <dt className="text-muted-foreground">Última tentativa</dt><dd>{fmtDate(s.last_checked_at)}</dd>
                 <dt className="text-muted-foreground">Último sucesso</dt><dd>{fmtDate(s.last_success_at)}</dd>
-                {isCg && s.data_domain === "market" && (<><dt className="text-muted-foreground">Observações</dt><dd>{q.data.obs}</dd></>)}
+                {isCg && s.data_domain === "market" && (<><dt className="text-muted-foreground">Observações</dt><dd>{q.data?.obs}</dd></>)}
+                {isDl && s.data_domain === "defi" && (<><dt className="text-muted-foreground">Protocolos no banco</dt><dd>{q.data?.protos}</dd></>)}
               </dl>
               {s.last_error_safe && <p className="mt-2 text-xs text-destructive">{s.last_error_safe}</p>}
               {info?.note && <p className="mt-2 text-xs text-muted-foreground">{info.note}</p>}
               {isCg && s.data_domain === "market" && (
                 <div className="mt-3 flex gap-2">
-                  <Button size="sm" variant="outline" disabled={!isAdmin || !!busy} onClick={() => run("test")}>
-                    {busy === "test" ? "Testando…" : "Testar conexão"}
+                  <Button size="sm" variant="outline" disabled={!isAdmin || !!busy} onClick={() => runCg("test")}>
+                    {busy === "cg-test" ? "Testando…" : "Testar conexão"}
                   </Button>
-                  <Button size="sm" disabled={!isAdmin || !!busy} onClick={() => run("sync")}>
-                    {busy === "sync" ? "Coletando…" : "Sincronizar top 100"}
+                  <Button size="sm" disabled={!isAdmin || !!busy} onClick={() => runCg("sync")}>
+                    {busy === "cg-sync" ? "Coletando…" : "Sincronizar top 100"}
                   </Button>
                 </div>
               )}
-              {isCg && !isAdmin && s.data_domain === "market" && <p className="mt-2 text-xs text-muted-foreground">Somente administradores podem coletar.</p>}
+              {isDl && s.data_domain === "defi" && (
+                <div className="mt-3 flex gap-2">
+                  <Button size="sm" variant="outline" disabled={!isAdmin || !!busy} onClick={() => runDl("test")}>
+                    {busy === "dl-test" ? "Testando…" : "Testar conexão"}
+                  </Button>
+                  <Button size="sm" disabled={!isAdmin || !!busy} onClick={() => runDl("sync")}>
+                    {busy === "dl-sync" ? "Coletando…" : "Sincronizar protocolos DeFi"}
+                  </Button>
+                </div>
+              )}
+              {(isCg || isDl) && !isAdmin && <p className="mt-2 text-xs text-muted-foreground">Somente administradores podem coletar.</p>}
             </div>
           );
         })}
