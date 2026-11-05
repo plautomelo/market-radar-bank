@@ -6,10 +6,19 @@ import {
   FlaskConical,
   Sparkles,
   Sliders,
-  TrendingUp,
   Search,
+  X,
+  Printer,
+  TrendingUp,
+  ShieldCheck,
+  Code2,
+  Layers,
+  CheckCircle2,
+  ChevronRight,
 } from "lucide-react";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
+import { fmtUsd, fmtPct } from "@/lib/data";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/laboratorio")({
   component: LaboratorioPage,
@@ -19,8 +28,10 @@ interface ScoredAsset {
   id: string;
   name: string;
   symbol: string;
+  price_usd: number | null;
   market_cap: number | null;
   volume_24h: number | null;
+  price_change_24h: number | null;
   maturity_status: string | null;
   genesis_date: string | null;
   has_whitepaper: boolean;
@@ -36,13 +47,14 @@ function LaboratorioPage() {
   const [filterSignal, setFilterSignal] = useState<string>("all");
   const [minScore, setMinScore] = useState<number>(0);
   const [searchTerm, setSearchTerm] = useState<string>("");
+  const [selectedAsset, setSelectedAsset] = useState<ScoredAsset | null>(null);
 
   const { data: rawData, isLoading } = useQuery({
-    queryKey: ["lab_research_data_v3"],
+    queryKey: ["lab_research_data_v4"],
     queryFn: async () => {
       const [assetsRes, obsRes, profilesRes, reposRes, linksRes, issuesRes] = await Promise.all([
         supabase.from("assets").select("id, name, symbol").order("symbol"),
-        supabase.from("market_observations").select("asset_id, market_cap, volume_24h, observed_at").order("observed_at", { ascending: false }),
+        supabase.from("market_observations").select("asset_id, price_usd, market_cap, volume_24h, price_change_24h, observed_at").order("observed_at", { ascending: false }),
         supabase.from("project_profiles").select("asset_id, genesis_date, whitepaper_url, maturity_status"),
         supabase.from("development_repositories").select("asset_id, stars_count, forks_count, last_pushed_at"),
         supabase.from("protocol_asset_links").select("asset_id, protocol_id, protocols(tvl_usd)"),
@@ -120,8 +132,10 @@ function LaboratorioPage() {
         id: a.id,
         name: a.name,
         symbol: a.symbol,
+        price_usd: obs ? Number(obs.price_usd) : null,
         market_cap: obs ? Number(obs.market_cap) : null,
         volume_24h: obs ? Number(obs.volume_24h) : null,
+        price_change_24h: obs ? Number(obs.price_change_24h) : null,
         maturity_status: profile?.maturity_status,
         genesis_date: profile?.genesis_date,
         has_whitepaper: Boolean(profile?.whitepaper_url),
@@ -161,7 +175,7 @@ function LaboratorioPage() {
             </h1>
           </div>
           <p className="text-sm text-neutral-400 mt-1">
-            Motor de scoring quantitativo e sinais de investimento calculados sobre os 4 pilares de inteligência.
+            Clique em qualquer ativo para abrir o <strong>Relatório Executivo de Due Diligence</strong> completo.
           </p>
         </div>
       </header>
@@ -229,7 +243,7 @@ function LaboratorioPage() {
         </button>
       </div>
 
-      {/* Controles de Filtro e Busca */}
+      {/* Controles de Busca e Filtro */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
@@ -271,7 +285,7 @@ function LaboratorioPage() {
         </div>
       </div>
 
-      {/* Tabela de Rankings e Scores */}
+      {/* Tabela de Rankings com Clique para Abrir Relatório */}
       <div className="overflow-hidden rounded-xl border border-neutral-800 bg-neutral-900/60">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm text-neutral-300">
@@ -280,20 +294,21 @@ function LaboratorioPage() {
                 <th className="px-4 py-3">Ranking & Ativo</th>
                 <th className="px-4 py-3 text-center">Score Geral</th>
                 <th className="px-4 py-3">Sinal Institucional</th>
+                <th className="px-4 py-3">Preço / Cap</th>
                 <th className="px-4 py-3">Breakdown dos 4 Pilares</th>
-                <th className="px-4 py-3">Tese & Justificativas</th>
+                <th className="px-4 py-3 text-right">Dossiê</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-800">
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-neutral-500">
+                  <td colSpan={6} className="px-4 py-12 text-center text-neutral-500">
                     Processando algoritmo de inteligência institucional...
                   </td>
                 </tr>
               ) : filteredAssets.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-neutral-500">
+                  <td colSpan={6} className="px-4 py-12 text-center text-neutral-500">
                     Nenhum ativo correspondeu aos parâmetros da tese.
                   </td>
                 </tr>
@@ -301,14 +316,20 @@ function LaboratorioPage() {
                 filteredAssets.map((asset, index) => {
                   const s = asset.score;
                   return (
-                    <tr key={asset.id} className="hover:bg-neutral-800/40 transition">
+                    <tr
+                      key={asset.id}
+                      onClick={() => setSelectedAsset(asset)}
+                      className="hover:bg-neutral-800/60 transition cursor-pointer group"
+                    >
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
                           <span className="font-mono text-xs text-neutral-500 w-6">
                             #{index + 1}
                           </span>
                           <div>
-                            <div className="font-semibold text-white">{asset.name}</div>
+                            <div className="font-semibold text-white group-hover:text-emerald-400 transition">
+                              {asset.name}
+                            </div>
                             <div className="text-xs text-neutral-400">{asset.symbol}</div>
                           </div>
                         </div>
@@ -349,38 +370,24 @@ function LaboratorioPage() {
                         </span>
                       </td>
 
+                      <td className="px-4 py-3 font-mono text-xs">
+                        <div className="text-white">{fmtUsd(asset.price_usd)}</div>
+                        <div className="text-[11px] text-neutral-400">{fmtUsd(asset.market_cap, true)}</div>
+                      </td>
+
                       <td className="px-4 py-3 text-xs">
-                        <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-[11px] text-neutral-400">
-                          <div className="flex items-center justify-between">
-                            <span>Mercado:</span>
-                            <span className="text-white font-semibold">{s.marketScore}/30</span>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span>Maturidade:</span>
-                            <span className="text-white font-semibold">{s.fundamentalScore}/25</span>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span>GitHub:</span>
-                            <span className="text-white font-semibold">{s.devScore}/25</span>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span>DeFi:</span>
-                            <span className="text-white font-semibold">{s.defiScore}/20</span>
-                          </div>
-                          {s.penalty > 0 && (
-                            <div className="col-span-2 text-red-400 font-semibold">
-                              Penalidade de Risco: -{s.penalty} pts
-                            </div>
-                          )}
+                        <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono text-[11px] text-neutral-400">
+                          <div>Mercado: <span className="text-white font-semibold">{s.marketScore}</span></div>
+                          <div>Maturidade: <span className="text-white font-semibold">{s.fundamentalScore}</span></div>
+                          <div>GitHub: <span className="text-white font-semibold">{s.devScore}</span></div>
+                          <div>DeFi: <span className="text-white font-semibold">{s.defiScore}</span></div>
                         </div>
                       </td>
 
-                      <td className="px-4 py-3 text-xs text-neutral-300 max-w-sm">
-                        <ul className="list-disc list-inside space-y-0.5 text-neutral-400">
-                          {s.rationale.slice(0, 3).map((r, i) => (
-                            <li key={i} className="truncate">{r}</li>
-                          ))}
-                        </ul>
+                      <td className="px-4 py-3 text-right">
+                        <span className="inline-flex items-center gap-1 text-xs text-neutral-400 group-hover:text-emerald-400 transition">
+                          Ver Relatório <ChevronRight className="h-4 w-4" />
+                        </span>
                       </td>
                     </tr>
                   );
@@ -390,6 +397,208 @@ function LaboratorioPage() {
           </table>
         </div>
       </div>
+
+      {/* MODAL / GAVETA DO RELATÓRIO EXECUTIVO AO CLICAR NO ATIVO */}
+      {selectedAsset && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="relative w-full max-w-3xl rounded-2xl border border-neutral-800 bg-neutral-900 p-6 sm:p-8 shadow-2xl text-white space-y-6 max-h-[90vh] overflow-y-auto">
+            {/* Fechar */}
+            <button
+              onClick={() => setSelectedAsset(null)}
+              className="absolute right-4 top-4 rounded-lg p-2 text-neutral-400 hover:bg-neutral-800 hover:text-white transition"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            {/* Cabeçalho do Dossiê */}
+            <div className="border-b border-neutral-800 pb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-3">
+                  <h2 className="text-2xl font-black text-white">
+                    {selectedAsset.name}
+                  </h2>
+                  <span className="font-mono text-xs px-2.5 py-1 rounded bg-neutral-800 text-neutral-300">
+                    {selectedAsset.symbol}
+                  </span>
+                </div>
+                <p className="text-xs text-neutral-400 mt-1">
+                  Dossiê Institucional de Due Diligence & Tese Quantitativa
+                </p>
+              </div>
+
+              <div className="flex items-center gap-4">
+                <div className="text-right">
+                  <div className="text-[10px] text-neutral-400 uppercase tracking-wider">Score Geral</div>
+                  <div className="text-2xl font-black text-emerald-400">
+                    {selectedAsset.score.totalScore}<span className="text-xs text-neutral-500">/100</span>
+                  </div>
+                </div>
+                <div
+                  className={`rounded-xl px-3.5 py-1.5 text-xs font-black uppercase tracking-wider ${
+                    selectedAsset.score.signal === "FORTE COMPRA"
+                      ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                      : selectedAsset.score.signal === "COMPRA MODERADA"
+                      ? "bg-blue-500/20 text-blue-400 border border-blue-500/30"
+                      : selectedAsset.score.signal === "NEUTRO"
+                      ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
+                      : "bg-red-500/20 text-red-400 border border-red-500/30"
+                  }`}
+                >
+                  {selectedAsset.score.signal}
+                </div>
+              </div>
+            </div>
+
+            {/* Dados de Mercado */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-neutral-800 bg-neutral-950/40 p-3">
+                <div className="text-[11px] text-neutral-400">Preço Atual</div>
+                <div className="text-base font-bold text-white mt-0.5">
+                  {fmtUsd(selectedAsset.price_usd)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-neutral-800 bg-neutral-950/40 p-3">
+                <div className="text-[11px] text-neutral-400">Cap. de Mercado</div>
+                <div className="text-base font-bold text-white mt-0.5">
+                  {fmtUsd(selectedAsset.market_cap, true)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-neutral-800 bg-neutral-950/40 p-3">
+                <div className="text-[11px] text-neutral-400">Volume 24h</div>
+                <div className="text-base font-bold text-white mt-0.5">
+                  {fmtUsd(selectedAsset.volume_24h, true)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-neutral-800 bg-neutral-950/40 p-3">
+                <div className="text-[11px] text-neutral-400">Variação 24h</div>
+                <div
+                  className={`text-base font-bold mt-0.5 ${
+                    (selectedAsset.price_change_24h ?? 0) >= 0 ? "text-emerald-400" : "text-red-400"
+                  }`}
+                >
+                  {fmtPct(selectedAsset.price_change_24h)}
+                </div>
+              </div>
+            </div>
+
+            {/* Desempenho nos 4 Pilares */}
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-400 mb-3">
+                Desempenho nos 4 Pilares de Decisão
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="rounded-xl border border-neutral-800 p-3 bg-neutral-950/30">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">Mercado</span>
+                    <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+                  </div>
+                  <div className="text-lg font-bold text-white mt-1">
+                    {selectedAsset.score.marketScore} <span className="text-[10px] text-neutral-500">/ 30</span>
+                  </div>
+                  <div className="w-full bg-neutral-800 h-1.5 rounded-full mt-2 overflow-hidden">
+                    <div
+                      className="bg-emerald-500 h-full rounded-full"
+                      style={{ width: `${(selectedAsset.score.marketScore / 30) * 100}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-neutral-800 p-3 bg-neutral-950/30">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">Maturidade</span>
+                    <ShieldCheck className="h-3.5 w-3.5 text-blue-400" />
+                  </div>
+                  <div className="text-lg font-bold text-white mt-1">
+                    {selectedAsset.score.fundamentalScore} <span className="text-[10px] text-neutral-500">/ 25</span>
+                  </div>
+                  <div className="w-full bg-neutral-800 h-1.5 rounded-full mt-2 overflow-hidden">
+                    <div
+                      className="bg-blue-500 h-full rounded-full"
+                      style={{ width: `${(selectedAsset.score.fundamentalScore / 25) * 100}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-neutral-800 p-3 bg-neutral-950/30">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">GitHub</span>
+                    <Code2 className="h-3.5 w-3.5 text-purple-400" />
+                  </div>
+                  <div className="text-lg font-bold text-white mt-1">
+                    {selectedAsset.score.devScore} <span className="text-[10px] text-neutral-500">/ 25</span>
+                  </div>
+                  <div className="w-full bg-neutral-800 h-1.5 rounded-full mt-2 overflow-hidden">
+                    <div
+                      className="bg-purple-500 h-full rounded-full"
+                      style={{ width: `${(selectedAsset.score.devScore / 25) * 100}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-neutral-800 p-3 bg-neutral-950/30">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">DeFi</span>
+                    <Layers className="h-3.5 w-3.5 text-amber-400" />
+                  </div>
+                  <div className="text-lg font-bold text-white mt-1">
+                    {selectedAsset.score.defiScore} <span className="text-[10px] text-neutral-500">/ 20</span>
+                  </div>
+                  <div className="w-full bg-neutral-800 h-1.5 rounded-full mt-2 overflow-hidden">
+                    <div
+                      className="bg-amber-500 h-full rounded-full"
+                      style={{ width: `${(selectedAsset.score.defiScore / 20) * 100}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Parecer Executivo */}
+            <div className="rounded-xl border border-neutral-800 bg-neutral-950/50 p-5 space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
+                Tese & Justificativas do Algoritmo
+              </h4>
+              <div className="space-y-1.5">
+                {selectedAsset.score.rationale.map((r, i) => (
+                  <div key={i} className="flex items-start gap-2 text-xs text-neutral-300">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 mt-0.5 shrink-0" />
+                    <span>{r}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-3 border-t border-neutral-800 text-xs text-neutral-400">
+                <strong>Recomendação de Posicionamento:</strong>{" "}
+                {selectedAsset.score.signal === "FORTE COMPRA"
+                  ? "Ativo ideal para acúmulo contínuo (Holding) com alta segurança patrimonial e liquidez de saída garantida."
+                  : selectedAsset.score.signal === "COMPRA MODERADA"
+                  ? "Ativo em boa fase operacional, indicado para posições médias diversificadas."
+                  : selectedAsset.score.signal === "NEUTRO"
+                  ? "Ativo neutro ou estável. Mantenha caso já possua, mas evite novos aportes pesados sem novos catalisadores."
+                  : "Ativo de alto risco especulativo. Não aprovado pelo modelo de due diligence institucional."}
+              </div>
+            </div>
+
+            {/* Ações Inferiores */}
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <Button
+                variant="outline"
+                onClick={() => setSelectedAsset(null)}
+                className="text-xs border-neutral-700 hover:bg-neutral-800 text-neutral-300"
+              >
+                Fechar
+              </Button>
+              <Button
+                onClick={() => window.print()}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs gap-2"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Imprimir Relatório
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
