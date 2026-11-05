@@ -13,12 +13,12 @@ const live = [
   { to: "/ativos", label: "Radar de Ativos", icon: Radar },
   { to: "/protocolos", label: "Protocolos e DeFi", icon: Layers },
   { to: "/desenvolvimento", label: "Desenvolvimento", icon: GitBranch },
+  { to: "/qualidade", label: "Qualidade dos Dados", icon: ShieldCheck },
   { to: "/fontes", label: "Fontes de Dados", icon: Plug },
 ] as const;
 
 const soon = [
   { label: "Central de Dados", icon: Database },
-  { label: "Qualidade dos Dados", icon: ShieldCheck },
   { label: "Laboratório", icon: FlaskConical },
   { label: "Relatórios", icon: FileText },
   { label: "Configurações", icon: Settings },
