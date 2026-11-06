@@ -21,9 +21,10 @@ import {
   Shield,
   Zap,
   Flame,
+  ExternalLink,
 } from "lucide-react";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
-import { fmtUsd, fmtPct, getUserCurrency, USD_TO_BRL_RATE } from "@/lib/data";
+import { fmtUsd, fmtPct, getUserCurrency, USD_TO_BRL_RATE, getUsdToBrlRate } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/HelpTooltip";
 
@@ -290,7 +291,7 @@ function RadarRecomendacoesPage() {
     setDossierCurrency(cur);
     setBuyAmount("");
     if (asset.price_usd) {
-      setBuyPrice(cur === "BRL" ? (asset.price_usd * USD_TO_BRL_RATE).toFixed(2) : String(asset.price_usd));
+      setBuyPrice(cur === "BRL" ? (asset.price_usd * getUsdToBrlRate()).toFixed(2) : String(asset.price_usd));
     } else {
       setBuyPrice("");
     }
@@ -302,9 +303,9 @@ function RadarRecomendacoesPage() {
     const p = parseFloat(buyPrice);
     if (!isNaN(p) && p > 0) {
       if (newC === "BRL") {
-        setBuyPrice((p * USD_TO_BRL_RATE).toFixed(2));
+        setBuyPrice((p * getUsdToBrlRate()).toFixed(2));
       } else {
-        setBuyPrice((p / USD_TO_BRL_RATE).toFixed(2));
+        setBuyPrice((p / getUsdToBrlRate()).toFixed(2));
       }
     }
     setDossierCurrency(newC);
@@ -320,7 +321,7 @@ function RadarRecomendacoesPage() {
     }
 
     try {
-      const finalPriceUsd = dossierCurrency === "BRL" ? priceNum / USD_TO_BRL_RATE : priceNum;
+      const finalPriceUsd = dossierCurrency === "BRL" ? priceNum / getUsdToBrlRate() : priceNum;
 
       const STORAGE_KEY = "crypto_radar_portfolio_v1";
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -742,7 +743,19 @@ function RadarRecomendacoesPage() {
                       </td>
 
                       <td className="px-4 py-3 font-mono text-xs">
-                        <div className="text-white">{fmtUsd(asset.price_usd)}</div>
+                        <div className="flex items-center gap-1.5 text-white">
+                          <span>{fmtUsd(asset.price_usd)}</span>
+                          <a
+                            href={`https://www.coingecko.com/en/search?q=${encodeURIComponent(asset.symbol)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-neutral-500 hover:text-emerald-400 transition"
+                            title="Ver preço oficial no CoinGecko"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
                         <div
                           className={`text-[11px] ${
                             (asset.price_change_24h ?? 0) >= 0 ? "text-emerald-400" : "text-red-400"
@@ -820,6 +833,46 @@ function RadarRecomendacoesPage() {
                 >
                   {selectedAsset.score.signal}
                 </div>
+              </div>
+            </div>
+
+            {/* Barra de Transparência de Preço & Links Oficiais */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-neutral-800 bg-neutral-950/70 p-3.5 text-xs">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-neutral-300 font-semibold">Preço de Mercado:</span>
+                  <span className="font-mono text-sm font-bold text-white">
+                    {fmtUsd(selectedAsset.price_usd)}
+                  </span>
+                  <span className="text-[11px] text-neutral-400">
+                    (Câmbio USD/BRL: R$ {getUsdToBrlRate().toFixed(2)})
+                  </span>
+                </div>
+                <div className="text-[11px] text-neutral-400">
+                  Fornecedor oficial das cotações: <strong className="text-neutral-200">CoinGecko Global</strong>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <a
+                  href={`https://www.coingecko.com/en/search?q=${encodeURIComponent(selectedAsset.symbol)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Conferir no CoinGecko
+                </a>
+                <a
+                  href={`https://www.binance.com/pt-BR/trade/${selectedAsset.symbol}_USDT`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-3 py-1.5 text-xs font-semibold text-amber-300 transition"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Ver na Binance
+                </a>
               </div>
             </div>
 
