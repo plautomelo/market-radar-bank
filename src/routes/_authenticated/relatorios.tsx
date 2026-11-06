@@ -21,7 +21,17 @@ import {
   Layers,
   ExternalLink,
 } from "lucide-react";
-import { fmtUsd, fmtPct, useUserCurrency, USD_TO_BRL_RATE, getUsdToBrlRate, getCoinGeckoUrl } from "@/lib/data";
+import {
+  fmtUsd,
+  fmtPct,
+  useUserCurrency,
+  USD_TO_BRL_RATE,
+  getUsdToBrlRate,
+  getCoinGeckoUrl,
+  getStoredPortfolio,
+  saveStoredPortfolio,
+  type PortfolioPosition,
+} from "@/lib/data";
 import { calculateAssetScore } from "@/lib/scoring";
 import { Button } from "@/components/ui/button";
 
@@ -29,42 +39,7 @@ export const Route = createFileRoute("/_authenticated/relatorios")({
   component: CarteiraTermometroPage,
 });
 
-export interface PortfolioPosition {
-  id: string;
-  assetId: string;
-  symbol: string;
-  name: string;
-  amount: number;       // Quantidade de moedas
-  buyPriceUsd: number;  // Preço pago por moeda
-  boughtAt: string;     // Data da compra
-}
-
-const STORAGE_KEY = "crypto_radar_portfolio_v1";
-
-export function getStoredPortfolio(): PortfolioPosition[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(parsed)) return [];
-    return parsed.map((item: any, idx: number) => ({
-      id: item.id || `pos_${idx}_${Date.now()}`,
-      assetId: item.assetId || "",
-      symbol: item.symbol || "",
-      name: item.name || "",
-      amount: Number(item.amount) || 0,
-      buyPriceUsd: Number(item.buyPriceUsd) || 0,
-      boughtAt: item.boughtAt ? String(item.boughtAt).slice(0, 10) : new Date().toISOString().slice(0, 10),
-    }));
-  } catch {
-    return [];
-  }
-}
-
-export function saveStoredPortfolio(items: PortfolioPosition[]) {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-}
+export { getStoredPortfolio, saveStoredPortfolio, type PortfolioPosition };
 
 function CarteiraTermometroPage() {
   const [positions, setPositions] = useState<PortfolioPosition[]>([]);
