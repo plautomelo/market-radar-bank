@@ -7,6 +7,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useIsAdmin } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import logo from "@/assets/logo_longevitys.jpg.asset.json";
 
 const live = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -40,12 +41,8 @@ export function AppShell() {
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <div className="flex items-center gap-2 px-5 py-5">
-          <Sprout className="h-5 w-5 text-primary" />
-          <div>
-            <div className="text-lg font-bold" style={{ fontFamily: "var(--font-display)" }}>Longevitys</div>
-            <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-accent">longevidade patrimonial</div>
-          </div>
+        <div className="px-3 py-3">
+          <img src={logo.url} alt="Longevitys" className="mx-auto h-28 w-full object-cover object-center" />
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
           {live.map((i) => (
