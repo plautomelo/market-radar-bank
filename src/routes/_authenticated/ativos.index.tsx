@@ -138,7 +138,7 @@ function RadarRecomendacoesPage() {
       const score = calculateAssetScore({
         name: a.name,
         symbol: a.symbol,
-        slug: a.slug || null,
+
         marketCapUsd: obs ? Number(obs.market_cap) : null,
         volume24hUsd: obs ? Number(obs.volume_24h) : null,
         maturityStatus: profile?.maturity_status,
@@ -155,6 +155,7 @@ function RadarRecomendacoesPage() {
         id: a.id,
         name: a.name,
         symbol: a.symbol,
+
         slug: a.slug || null,
         network_name: a.networks?.name || "Nativa",
         price_usd: obs ? Number(obs.price_usd) : null,
