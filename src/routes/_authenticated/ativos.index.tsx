@@ -1,4 +1,4 @@
-﻿import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -843,14 +843,14 @@ function RadarRecomendacoesPage() {
                   <button
                     type="button"
                     onClick={() => handleToggleDossierCurrency("BRL")}
-                    className={ounded px-2.5 py-0.5 font-semibold transition }
+                    className={dossierCurrency === "BRL" ? "rounded px-2.5 py-0.5 font-semibold transition bg-emerald-600 text-white" : "rounded px-2.5 py-0.5 font-semibold transition text-neutral-400 hover:text-white"}
                   >
                     R$ Nubank
                   </button>
                   <button
                     type="button"
                     onClick={() => handleToggleDossierCurrency("USD")}
-                    className={ounded px-2.5 py-0.5 font-semibold transition }
+                    className={dossierCurrency === "USD" ? "rounded px-2.5 py-0.5 font-semibold transition bg-primary text-white" : "rounded px-2.5 py-0.5 font-semibold transition text-neutral-400 hover:text-white"}
                   >
                     $ Binance
                   </button>
