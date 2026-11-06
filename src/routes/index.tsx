@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Sprout } from "lucide-react";
+import logo from "@/assets/logo_longevitys.jpg.asset.json";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -19,9 +19,7 @@ function Index() {
   return (
     <main className="terminal-grid flex min-h-screen items-center justify-center px-6">
       <div className="max-w-2xl text-center">
-        <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-xl border border-primary/40 bg-card glow">
-          <Sprout className="h-7 w-7 text-primary" />
-        </div>
+        <img src={logo.url} alt="Longevitys" className="mx-auto mb-6 h-56 w-56 rounded-2xl glow" />
         <p className="font-mono text-xs uppercase tracking-[0.3em] text-accent">patrimônio · paciência · longo prazo</p>
         <h1 className="mt-3 text-4xl font-bold tracking-tight md:text-6xl">Longevitys</h1>
         <p className="mt-4 text-muted-foreground">
