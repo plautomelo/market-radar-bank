@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Wallet,
@@ -43,7 +44,17 @@ export function getStoredPortfolio(): PortfolioPosition[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item: any, idx: number) => ({
+      id: item.id || `pos_${idx}_${Date.now()}`,
+      assetId: item.assetId || "",
+      symbol: item.symbol || "",
+      name: item.name || "",
+      amount: Number(item.amount) || 0,
+      buyPriceUsd: Number(item.buyPriceUsd) || 0,
+      boughtAt: item.boughtAt ? String(item.boughtAt).slice(0, 10) : new Date().toISOString().slice(0, 10),
+    }));
   } catch {
     return [];
   }
@@ -86,23 +97,27 @@ function CarteiraTermometroPage() {
   };
 
   const userCur = useUserCurrency();
-  // Estado e métodos para Edição da Compra com suporte a R$ (Nubank) e $ (Binance)
+  // Estado e métodos para Edição da Compra com suporte a Real R$ e Dólar $
   const [editingPosition, setEditingPosition] = useState<PortfolioPosition | null>(null);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editCurrency, setEditCurrency] = useState<"BRL" | "USD">("USD");
   const [editAmount, setEditAmount] = useState<string>("");
   const [editBuyPrice, setEditBuyPrice] = useState<string>("");
   const [editBoughtAt, setEditBoughtAt] = useState<string>("");
 
-  const startEdit = (pos: PortfolioPosition) => {
+  const startEdit = (pos: PortfolioPosition, idx?: number) => {
     setEditingPosition(pos);
-    setEditAmount(String(pos.amount));
+    setEditingIndex(typeof idx === "number" ? idx : null);
+    setEditAmount(pos.amount ? String(pos.amount) : "");
+    const price = Number(pos.buyPriceUsd) || 0;
     setEditCurrency(userCur);
     if (userCur === "BRL") {
-      setEditBuyPrice((pos.buyPriceUsd * USD_TO_BRL_RATE).toFixed(2));
+      setEditBuyPrice(price > 0 ? (price * USD_TO_BRL_RATE).toFixed(2) : "");
     } else {
-      setEditBuyPrice(String(pos.buyPriceUsd));
+      setEditBuyPrice(price > 0 ? String(price) : "");
     }
-    setEditBoughtAt(pos.boughtAt || new Date().toISOString().slice(0, 10));
+    const cleanDate = pos.boughtAt ? String(pos.boughtAt).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    setEditBoughtAt(cleanDate);
   };
 
   const handleToggleEditCurrency = (newC: "BRL" | "USD") => {
@@ -118,29 +133,30 @@ function CarteiraTermometroPage() {
     setEditCurrency(newC);
   };
 
-  const saveEdit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingPosition) return;
+  const saveEdit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!editingPosition && editingIndex === null) return;
     const amountNum = parseFloat(editAmount);
     const priceNum = parseFloat(editBuyPrice);
     if (isNaN(amountNum) || amountNum <= 0) {
-      alert("Por favor, informe uma quantidade válida.");
+      toast.error("Por favor, informe uma quantidade válida maior que zero.");
       return;
     }
     if (isNaN(priceNum) || priceNum <= 0) {
-      alert("Por favor, informe um preço de compra válido.");
+      toast.error("Por favor, informe um preço de compra válido maior que zero.");
       return;
     }
 
     const finalPriceUsd = editCurrency === "BRL" ? priceNum / USD_TO_BRL_RATE : priceNum;
 
-    const next = positions.map((p) => {
-      if (p.id === editingPosition.id) {
+    const next = positions.map((p, idx) => {
+      const isTarget = (editingPosition?.id && p.id === editingPosition.id) || (editingIndex !== null && idx === editingIndex);
+      if (isTarget) {
         return {
           ...p,
           amount: amountNum,
           buyPriceUsd: finalPriceUsd,
-          boughtAt: editBoughtAt || p.boughtAt,
+          boughtAt: editBoughtAt || p.boughtAt || new Date().toISOString().slice(0, 10),
         };
       }
       return p;
@@ -149,6 +165,8 @@ function CarteiraTermometroPage() {
     setPositions(next);
     saveStoredPortfolio(next);
     setEditingPosition(null);
+    setEditingIndex(null);
+    toast.success(`Compra de ${editingPosition?.symbol || "ativo"} atualizada com sucesso!`);
   };
 
   // Cálculos consolidados da carteira
@@ -156,7 +174,7 @@ function CarteiraTermometroPage() {
     let totalInvested = 0;
     let totalCurrentValue = 0;
 
-    const rows = positions.map((p) => {
+    const rows = positions.map((p, pIdx) => {
       const m = latestMarket.get(p.assetId);
       const currentPrice = m ? Number(m.price_usd || 0) : p.buyPriceUsd;
       const invested = p.amount * p.buyPriceUsd;
@@ -227,6 +245,7 @@ function CarteiraTermometroPage() {
 
       return {
         ...p,
+        _idx: pIdx,
         currentPrice,
         invested,
         currentValue,
@@ -383,7 +402,7 @@ function CarteiraTermometroPage() {
 
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <button
-                        onClick={() => startEdit(row)}
+                        onClick={() => startEdit(row, row._idx)}
                         className="rounded p-1.5 text-neutral-400 hover:bg-neutral-800 hover:text-emerald-400 transition mr-1"
                         title="Editar compra"
                       >
@@ -445,24 +464,24 @@ function CarteiraTermometroPage() {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-semibold text-neutral-300">
-                    Preço Unitário Pago ({editCurrency === "BRL" ? "R$ Reais" : "$ Dólares"})
+                    Preço Unitário Pago ({editCurrency === "BRL" ? "Real R$" : "Dólar $"})
                   </label>
                   
-                  {/* Seletor Nubank vs Binance na Edição */}
+                  {/* Seletor Real R$ vs Dólar $ na Edição */}
                   <div className="flex items-center rounded-lg border border-neutral-700 bg-neutral-800 p-0.5 text-[10px]">
-                                        <button
+                    <button
                       type="button"
                       onClick={() => handleToggleEditCurrency("BRL")}
                       className={editCurrency === "BRL" ? "rounded px-2 py-0.5 font-semibold transition bg-emerald-600 text-white" : "rounded px-2 py-0.5 font-semibold transition text-neutral-400 hover:text-white"}
                     >
-                      R$ Nubank
+                      Real R$
                     </button>
                     <button
                       type="button"
                       onClick={() => handleToggleEditCurrency("USD")}
                       className={editCurrency === "USD" ? "rounded px-2 py-0.5 font-semibold transition bg-primary text-white" : "rounded px-2 py-0.5 font-semibold transition text-neutral-400 hover:text-white"}
                     >
-                      $ Binance
+                      Dólar $
                     </button>
                   </div>
                 </div>
@@ -510,7 +529,8 @@ function CarteiraTermometroPage() {
                   Cancelar
                 </Button>
                 <Button
-                  type="submit"
+                  type="button"
+                  onClick={() => saveEdit()}
                   className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
                 >
                   Salvar Alterações
