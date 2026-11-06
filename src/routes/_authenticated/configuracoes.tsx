@@ -75,7 +75,9 @@ function ConfiguracoesPage() {
   const handleSave = () => {
     localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(settings));
     setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+    setTimeout(() => {
+      window.location.reload();
+    }, 600);
   };
 
   const handleExportPortfolio = () => {
