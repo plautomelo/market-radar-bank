@@ -24,7 +24,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
-import { fmtUsd, fmtPct, getUserCurrency, USD_TO_BRL_RATE, getUsdToBrlRate } from "@/lib/data";
+import { fmtUsd, fmtPct, getUserCurrency, USD_TO_BRL_RATE, getUsdToBrlRate, getCoinGeckoUrl } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/HelpTooltip";
 
@@ -37,6 +37,7 @@ interface ScoredAsset {
   id: string;
   name: string;
   symbol: string;
+  slug: string | null;
   price_usd: number | null;
   market_cap: number | null;
   volume_24h: number | null;
@@ -74,7 +75,7 @@ function RadarRecomendacoesPage() {
     queryKey: ["radar_unified_data_v3"],
     queryFn: async () => {
       const [assetsRes, obsRes, profilesRes, reposRes, linksRes, issuesRes] = await Promise.all([
-        supabase.from("assets").select("id, name, symbol, networks(name)").order("symbol"),
+        supabase.from("assets").select("id, name, symbol, slug, networks(name)").order("symbol"),
         supabase.from("market_observations").select("asset_id, price_usd, market_cap, volume_24h, price_change_24h, observed_at").order("observed_at", { ascending: false }),
         supabase.from("project_profiles").select("asset_id, genesis_date, whitepaper_url, maturity_status"),
         supabase.from("development_repositories").select("asset_id, stars_count, forks_count, last_pushed_at"),
@@ -137,6 +138,7 @@ function RadarRecomendacoesPage() {
       const score = calculateAssetScore({
         name: a.name,
         symbol: a.symbol,
+        slug: a.slug || null,
         marketCapUsd: obs ? Number(obs.market_cap) : null,
         volume24hUsd: obs ? Number(obs.volume_24h) : null,
         maturityStatus: profile?.maturity_status,
@@ -153,6 +155,7 @@ function RadarRecomendacoesPage() {
         id: a.id,
         name: a.name,
         symbol: a.symbol,
+        slug: a.slug || null,
         network_name: a.networks?.name || "Nativa",
         price_usd: obs ? Number(obs.price_usd) : null,
         market_cap: obs ? Number(obs.market_cap) : null,
@@ -746,7 +749,7 @@ function RadarRecomendacoesPage() {
                         <div className="flex items-center gap-1.5 text-white">
                           <span>{fmtUsd(asset.price_usd)}</span>
                           <a
-                            href={`https://www.coingecko.com/en/search?q=${encodeURIComponent(asset.symbol)}`}
+                            href={getCoinGeckoUrl(asset.slug, asset.name, asset.symbol)}
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
@@ -856,7 +859,7 @@ function RadarRecomendacoesPage() {
 
               <div className="flex items-center gap-2">
                 <a
-                  href={`https://www.coingecko.com/en/search?q=${encodeURIComponent(selectedAsset.symbol)}`}
+                  href={getCoinGeckoUrl(selectedAsset.slug, selectedAsset.name, selectedAsset.symbol)}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition"
