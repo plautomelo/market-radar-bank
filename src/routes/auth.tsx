@@ -11,7 +11,7 @@ export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Entrar — Longevitys" },
-      { name: "description", content: "Acesse o terminal Longevitys." },
+      { name: "description", content: "Acesse sua conta Longevitys." },
       { property: "og:title", content: "Entrar — Longevitys" },
       { property: "og:description", content: "Acesse o terminal de pesquisa de criptoativos." },
       { property: "og:type", content: "website" },

@@ -12,8 +12,14 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedDesenvolvimentoRouteImport } from './routes/_authenticated/desenvolvimento'
 import { Route as AuthenticatedFontesRouteImport } from './routes/_authenticated/fontes'
+import { Route as AuthenticatedLaboratorioRouteImport } from './routes/_authenticated/laboratorio'
+import { Route as AuthenticatedProtocolosRouteImport } from './routes/_authenticated/protocolos'
+import { Route as AuthenticatedQualidadeRouteImport } from './routes/_authenticated/qualidade'
+import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedAtivosIndexRouteImport } from './routes/_authenticated/ativos.index'
 import { Route as AuthenticatedAtivosAssetIdRouteImport } from './routes/_authenticated/ativos.$assetId'
 
@@ -31,14 +37,47 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedConfiguracoesRoute =
+  AuthenticatedConfiguracoesRouteImport.update({
+    id: '/configuracoes',
+    path: '/configuracoes',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDesenvolvimentoRoute =
+  AuthenticatedDesenvolvimentoRouteImport.update({
+    id: '/desenvolvimento',
+    path: '/desenvolvimento',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedFontesRoute = AuthenticatedFontesRouteImport.update({
   id: '/fontes',
   path: '/fontes',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedLaboratorioRoute =
+  AuthenticatedLaboratorioRouteImport.update({
+    id: '/laboratorio',
+    path: '/laboratorio',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedProtocolosRoute = AuthenticatedProtocolosRouteImport.update({
+  id: '/protocolos',
+  path: '/protocolos',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedQualidadeRoute = AuthenticatedQualidadeRouteImport.update({
+  id: '/qualidade',
+  path: '/qualidade',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
+  id: '/relatorios',
+  path: '/relatorios',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedAtivosIndexRoute =
@@ -57,16 +96,28 @@ const AuthenticatedAtivosAssetIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/desenvolvimento': typeof AuthenticatedDesenvolvimentoRoute
   '/fontes': typeof AuthenticatedFontesRoute
+  '/laboratorio': typeof AuthenticatedLaboratorioRoute
+  '/protocolos': typeof AuthenticatedProtocolosRoute
+  '/qualidade': typeof AuthenticatedQualidadeRoute
+  '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/ativos/$assetId': typeof AuthenticatedAtivosAssetIdRoute
   '/ativos/': typeof AuthenticatedAtivosIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/desenvolvimento': typeof AuthenticatedDesenvolvimentoRoute
   '/fontes': typeof AuthenticatedFontesRoute
+  '/laboratorio': typeof AuthenticatedLaboratorioRoute
+  '/protocolos': typeof AuthenticatedProtocolosRoute
+  '/qualidade': typeof AuthenticatedQualidadeRoute
+  '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/ativos/$assetId': typeof AuthenticatedAtivosAssetIdRoute
   '/ativos': typeof AuthenticatedAtivosIndexRoute
 }
@@ -75,24 +126,59 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/desenvolvimento': typeof AuthenticatedDesenvolvimentoRoute
   '/_authenticated/fontes': typeof AuthenticatedFontesRoute
+  '/_authenticated/laboratorio': typeof AuthenticatedLaboratorioRoute
+  '/_authenticated/protocolos': typeof AuthenticatedProtocolosRoute
+  '/_authenticated/qualidade': typeof AuthenticatedQualidadeRoute
+  '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/ativos/$assetId': typeof AuthenticatedAtivosAssetIdRoute
   '/_authenticated/ativos/': typeof AuthenticatedAtivosIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/auth' | '/dashboard' | '/fontes' | '/ativos/$assetId' | '/ativos/'
+    | '/'
+    | '/auth'
+    | '/configuracoes'
+    | '/dashboard'
+    | '/desenvolvimento'
+    | '/fontes'
+    | '/laboratorio'
+    | '/protocolos'
+    | '/qualidade'
+    | '/relatorios'
+    | '/ativos/$assetId'
+    | '/ativos/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth' | '/dashboard' | '/fontes' | '/ativos/$assetId' | '/ativos'
+  to:
+    | '/'
+    | '/auth'
+    | '/configuracoes'
+    | '/dashboard'
+    | '/desenvolvimento'
+    | '/fontes'
+    | '/laboratorio'
+    | '/protocolos'
+    | '/qualidade'
+    | '/relatorios'
+    | '/ativos/$assetId'
+    | '/ativos'
   id:
     | '__root__'
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/_authenticated/configuracoes'
     | '/_authenticated/dashboard'
+    | '/_authenticated/desenvolvimento'
     | '/_authenticated/fontes'
+    | '/_authenticated/laboratorio'
+    | '/_authenticated/protocolos'
+    | '/_authenticated/qualidade'
+    | '/_authenticated/relatorios'
     | '/_authenticated/ativos/$assetId'
     | '/_authenticated/ativos/'
   fileRoutesById: FileRoutesById
@@ -126,6 +212,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/configuracoes': {
+      id: '/_authenticated/configuracoes'
+      path: '/configuracoes'
+      fullPath: '/configuracoes'
+      preLoaderRoute: typeof AuthenticatedConfiguracoesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/dashboard': {
       id: '/_authenticated/dashboard'
       path: '/dashboard'
@@ -133,11 +226,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/desenvolvimento': {
+      id: '/_authenticated/desenvolvimento'
+      path: '/desenvolvimento'
+      fullPath: '/desenvolvimento'
+      preLoaderRoute: typeof AuthenticatedDesenvolvimentoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/fontes': {
       id: '/_authenticated/fontes'
       path: '/fontes'
       fullPath: '/fontes'
       preLoaderRoute: typeof AuthenticatedFontesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/laboratorio': {
+      id: '/_authenticated/laboratorio'
+      path: '/laboratorio'
+      fullPath: '/laboratorio'
+      preLoaderRoute: typeof AuthenticatedLaboratorioRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/protocolos': {
+      id: '/_authenticated/protocolos'
+      path: '/protocolos'
+      fullPath: '/protocolos'
+      preLoaderRoute: typeof AuthenticatedProtocolosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/qualidade': {
+      id: '/_authenticated/qualidade'
+      path: '/qualidade'
+      fullPath: '/qualidade'
+      preLoaderRoute: typeof AuthenticatedQualidadeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/relatorios': {
+      id: '/_authenticated/relatorios'
+      path: '/relatorios'
+      fullPath: '/relatorios'
+      preLoaderRoute: typeof AuthenticatedRelatoriosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/ativos/': {
@@ -158,15 +286,27 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedDesenvolvimentoRoute: typeof AuthenticatedDesenvolvimentoRoute
   AuthenticatedFontesRoute: typeof AuthenticatedFontesRoute
+  AuthenticatedLaboratorioRoute: typeof AuthenticatedLaboratorioRoute
+  AuthenticatedProtocolosRoute: typeof AuthenticatedProtocolosRoute
+  AuthenticatedQualidadeRoute: typeof AuthenticatedQualidadeRoute
+  AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
   AuthenticatedAtivosAssetIdRoute: typeof AuthenticatedAtivosAssetIdRoute
   AuthenticatedAtivosIndexRoute: typeof AuthenticatedAtivosIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedDesenvolvimentoRoute: AuthenticatedDesenvolvimentoRoute,
   AuthenticatedFontesRoute: AuthenticatedFontesRoute,
+  AuthenticatedLaboratorioRoute: AuthenticatedLaboratorioRoute,
+  AuthenticatedProtocolosRoute: AuthenticatedProtocolosRoute,
+  AuthenticatedQualidadeRoute: AuthenticatedQualidadeRoute,
+  AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
   AuthenticatedAtivosAssetIdRoute: AuthenticatedAtivosAssetIdRoute,
   AuthenticatedAtivosIndexRoute: AuthenticatedAtivosIndexRoute,
 }
