@@ -11,6 +11,8 @@ import {
   ShieldCheck,
   PlusCircle,
   Trash2,
+  Pencil,
+  X,
   DollarSign,
   PieChart,
   ArrowUpRight,
@@ -81,6 +83,50 @@ function CarteiraTermometroPage() {
     const next = positions.filter((p) => p.id !== id);
     setPositions(next);
     saveStoredPortfolio(next);
+  };
+
+  // Estado e métodos para Edição da Compra
+  const [editingPosition, setEditingPosition] = useState<PortfolioPosition | null>(null);
+  const [editAmount, setEditAmount] = useState<string>("");
+  const [editBuyPrice, setEditBuyPrice] = useState<string>("");
+  const [editBoughtAt, setEditBoughtAt] = useState<string>("");
+
+  const startEdit = (pos: PortfolioPosition) => {
+    setEditingPosition(pos);
+    setEditAmount(String(pos.amount));
+    setEditBuyPrice(String(pos.buyPriceUsd));
+    setEditBoughtAt(pos.boughtAt || new Date().toISOString().slice(0, 10));
+  };
+
+  const saveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPosition) return;
+    const amountNum = parseFloat(editAmount);
+    const priceNum = parseFloat(editBuyPrice);
+    if (isNaN(amountNum) || amountNum <= 0) {
+      alert("Por favor, informe uma quantidade válida.");
+      return;
+    }
+    if (isNaN(priceNum) || priceNum < 0) {
+      alert("Por favor, informe um preço de compra válido.");
+      return;
+    }
+
+    const next = positions.map((p) => {
+      if (p.id === editingPosition.id) {
+        return {
+          ...p,
+          amount: amountNum,
+          buyPriceUsd: priceNum,
+          boughtAt: editBoughtAt || p.boughtAt,
+        };
+      }
+      return p;
+    });
+
+    setPositions(next);
+    saveStoredPortfolio(next);
+    setEditingPosition(null);
   };
 
   // Cálculos consolidados da carteira
@@ -313,7 +359,14 @@ function CarteiraTermometroPage() {
                       </div>
                     </td>
 
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <button
+                        onClick={() => startEdit(row)}
+                        className="rounded p-1.5 text-neutral-400 hover:bg-neutral-800 hover:text-emerald-400 transition mr-1"
+                        title="Editar compra"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
                       <button
                         onClick={() => removePosition(row.id)}
                         className="rounded p-1.5 text-neutral-500 hover:bg-neutral-800 hover:text-red-400 transition"
@@ -329,6 +382,91 @@ function CarteiraTermometroPage() {
           </table>
         </div>
       </div>
+      {/* Modal de Edição de Compra */}
+      {editingPosition && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-xl border border-neutral-800 bg-neutral-900 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Pencil className="h-4 w-4 text-emerald-400" />
+                  Editar Compra: {editingPosition.name} ({editingPosition.symbol})
+                </h3>
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  Altere a quantidade, o preço pago ou a data da compra.
+                </p>
+              </div>
+              <button
+                onClick={() => setEditingPosition(null)}
+                className="text-neutral-400 hover:text-white p-1"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={saveEdit} className="space-y-4 pt-1">
+              <div>
+                <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                  Quantidade de Moedas ({editingPosition.symbol})
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={editAmount}
+                  onChange={(e) => setEditAmount(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 font-mono"
+                  placeholder="Ex: 0.25"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                  Preço Médio Pago por Moeda (em USD)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={editBuyPrice}
+                  onChange={(e) => setEditBuyPrice(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 font-mono"
+                  placeholder="Ex: 95000.00"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                  Data da Compra
+                </label>
+                <input
+                  type="date"
+                  value={editBoughtAt}
+                  onChange={(e) => setEditBoughtAt(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 font-mono"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-800">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditingPosition(null)}
+                  className="border-neutral-700 hover:bg-neutral-800 text-neutral-300 text-xs"
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+                >
+                  Salvar Alterações
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
