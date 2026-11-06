@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/HelpTooltip";
 
 export const Route = createFileRoute("/_authenticated/ativos/")({
-  head: () => ({ meta: [{ title: "Radar & Recomendações — Crypto Radar" }] }),
+  head: () => ({ meta: [{ title: "Radar & Recomendações — Longevitys" }] }),
   component: RadarRecomendacoesPage,
 });
 

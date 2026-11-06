@@ -41,10 +41,10 @@ export function AppShell() {
         )}
       >
         <div className="flex items-center gap-2 px-5 py-5">
-          <Radar className="h-5 w-5 text-primary" />
+          <Sprout className="h-5 w-5 text-primary" />
           <div>
-            <div className="text-sm font-bold tracking-wide">CRYPTO RADAR</div>
-            <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-accent">intelligence</div>
+            <div className="text-sm font-bold tracking-wide">LONGEVITYS</div>
+            <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-accent">longevidade patrimonial</div>
           </div>
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
@@ -80,7 +80,7 @@ export function AppShell() {
           <button onClick={() => setOpen(true)} aria-label="Abrir menu">
             <Menu className="h-5 w-5" />
           </button>
-          <span className="text-sm font-bold">CRYPTO RADAR</span>
+          <span className="text-sm font-bold">LONGEVITYS</span>
         </header>
         <main className="mx-auto max-w-7xl p-4 md:p-8">
           <Outlet />

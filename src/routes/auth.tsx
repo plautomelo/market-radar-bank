@@ -10,9 +10,9 @@ import { Label } from "@/components/ui/label";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Entrar — Crypto Radar Intelligence" },
-      { name: "description", content: "Acesse o terminal Crypto Radar Intelligence." },
-      { property: "og:title", content: "Entrar — Crypto Radar Intelligence" },
+      { title: "Entrar — Longevitys" },
+      { name: "description", content: "Acesse o terminal Longevitys." },
+      { property: "og:title", content: "Entrar — Longevitys" },
       { property: "og:description", content: "Acesse o terminal de pesquisa de criptoativos." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -69,7 +69,7 @@ function AuthPage() {
   return (
     <main className="terminal-grid flex min-h-screen items-center justify-center px-4">
       <div className="w-full max-w-sm rounded-xl border bg-card p-6 glow">
-        <p className="font-mono text-xs uppercase tracking-widest text-accent">crypto radar</p>
+        <p className="font-mono text-xs uppercase tracking-widest text-accent">longevitys</p>
         <h1 className="mt-1 text-2xl font-bold">{mode === "in" ? "Entrar" : "Criar conta"}</h1>
         <form onSubmit={submit} className="mt-6 space-y-4">
           <div className="space-y-1.5">

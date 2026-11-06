@@ -12,7 +12,7 @@ import { syncDefiLlama, testDefiLlama } from "@/lib/defillama.functions";
 import { syncGitHubDevelopment, testGitHub } from "@/lib/github.functions";
 
 export const Route = createFileRoute("/_authenticated/fontes")({
-  head: () => ({ meta: [{ title: "Fontes de Dados — Crypto Radar" }] }),
+  head: () => ({ meta: [{ title: "Fontes de Dados — Longevitys" }] }),
   component: Fontes,
 });
 

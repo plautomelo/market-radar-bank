@@ -6,7 +6,7 @@ import { fmtDate } from "@/lib/data";
 import { HelpTooltip } from "@/components/HelpTooltip";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
-  head: () => ({ meta: [{ title: "Dashboard — Crypto Radar" }] }),
+  head: () => ({ meta: [{ title: "Dashboard — Longevitys" }] }),
   component: Dashboard,
 });
 
