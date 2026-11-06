@@ -34,9 +34,8 @@ import {
   YAxis,
 } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
-import { fmtUsd, fmtPct, useUserCurrency, getUsdToBrlRate, getCoinGeckoUrl } from "@/lib/data";
+import { fmtUsd, fmtPct, useUserCurrency, getUsdToBrlRate, getCoinGeckoUrl, getStoredPortfolio, PortfolioPosition } from "@/lib/data";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
-import { getStoredPortfolio, PortfolioPosition } from "./relatorios";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
