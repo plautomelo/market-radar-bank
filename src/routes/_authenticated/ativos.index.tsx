@@ -63,7 +63,7 @@ function RadarRecomendacoesPage() {
   const [investCapital, setInvestCapital] = useState<string>("100");
   const [basketSuccess, setBasketSuccess] = useState<boolean>(false);
 
-  // Estados do formulário de aporte individual na carteira (com suporte a R$ Nubank e $ Binance)
+  // Estados do formulário de aporte individual na carteira (com suporte a Real R$ e Dólar $)
   const [dossierCurrency, setDossierCurrency] = useState<"BRL" | "USD">("BRL");
   const [buyAmount, setBuyAmount] = useState<string>("");
   const [buyPrice, setBuyPrice] = useState<string>("");
@@ -845,14 +845,14 @@ function RadarRecomendacoesPage() {
                     onClick={() => handleToggleDossierCurrency("BRL")}
                     className={dossierCurrency === "BRL" ? "rounded px-2.5 py-0.5 font-semibold transition bg-emerald-600 text-white" : "rounded px-2.5 py-0.5 font-semibold transition text-neutral-400 hover:text-white"}
                   >
-                    R$ Nubank
+                    Real R$
                   </button>
                   <button
                     type="button"
                     onClick={() => handleToggleDossierCurrency("USD")}
                     className={dossierCurrency === "USD" ? "rounded px-2.5 py-0.5 font-semibold transition bg-primary text-white" : "rounded px-2.5 py-0.5 font-semibold transition text-neutral-400 hover:text-white"}
                   >
-                    $ Binance
+                    Dólar $
                   </button>
                 </div>
               </div>
@@ -874,7 +874,7 @@ function RadarRecomendacoesPage() {
 
                 <div>
                   <label className="text-[11px] text-neutral-400 block mb-1">
-                    Preço pago por moeda ({dossierCurrency === "BRL" ? "R$ Nubank" : "$ Binance"}):
+                    Preço pago por moeda ({dossierCurrency === "BRL" ? "Real R$" : "Dólar $"}):
                   </label>
                   <input
                     type="number"
