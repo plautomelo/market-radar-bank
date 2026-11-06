@@ -84,3 +84,45 @@ export const MATURITY_LABEL: Record<string, string> = {
 export function useUserCurrency(): "USD" | "BRL" {
   return getUserCurrency();
 }
+
+const KNOWN_COINGECKO_SLUGS: Record<string, string> = {
+  BTC: "bitcoin",
+  ETH: "ethereum",
+  SOL: "solana",
+  BNB: "binancecoin",
+  XRP: "ripple",
+  ADA: "cardano",
+  DOGE: "dogecoin",
+  AVAX: "avalanche-2",
+  DOT: "polkadot",
+  LINK: "chainlink",
+  NEAR: "near",
+  SUI: "sui",
+  APT: "aptos",
+  MATIC: "matic-network",
+  POL: "polygon-ecosystem-token",
+  RENDER: "render-token",
+  TAO: "bittensor",
+  FET: "fetch-ai",
+  AAVE: "aave",
+  UNI: "uniswap",
+  MKR: "maker",
+  LDO: "lido-dao",
+  ARB: "arbitrum",
+  OP: "optimism",
+  TRX: "tron",
+  ATOM: "cosmos",
+};
+
+export function getCoinGeckoUrl(slug?: string | null, name?: string, symbol?: string): string {
+  const sym = (symbol || "").toUpperCase().trim();
+  if (KNOWN_COINGECKO_SLUGS[sym]) {
+    return `https://www.coingecko.com/en/coins/${KNOWN_COINGECKO_SLUGS[sym]}`;
+  }
+  const clean = (slug || name || symbol || "bitcoin")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `https://www.coingecko.com/en/coins/${clean}`;
+}
