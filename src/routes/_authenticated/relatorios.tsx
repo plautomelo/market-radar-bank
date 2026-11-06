@@ -21,7 +21,7 @@ import {
   Layers,
   ExternalLink,
 } from "lucide-react";
-import { fmtUsd, fmtPct, useUserCurrency, USD_TO_BRL_RATE, getUsdToBrlRate } from "@/lib/data";
+import { fmtUsd, fmtPct, useUserCurrency, USD_TO_BRL_RATE, getUsdToBrlRate, getCoinGeckoUrl } from "@/lib/data";
 import { calculateAssetScore } from "@/lib/scoring";
 import { Button } from "@/components/ui/button";
 
@@ -364,7 +364,7 @@ function CarteiraTermometroPage() {
                       <div className="flex items-center gap-1.5 font-semibold text-white">
                         <span>{row.name}</span>
                         <a
-                          href={`https://www.coingecko.com/en/search?q=${encodeURIComponent(row.symbol)}`}
+                          href={getCoinGeckoUrl(null, row.name, row.symbol)}
                           target="_blank"
                           rel="noreferrer"
                           className="text-neutral-500 hover:text-emerald-400 transition"
