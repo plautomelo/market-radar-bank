@@ -52,3 +52,7 @@ export const MATURITY_LABEL: Record<string, string> = {
   recent: "Recente",
   unknown: "Não classificado",
 };
+
+export function useUserCurrency(): "USD" | "BRL" {
+  return getUserCurrency();
+}
