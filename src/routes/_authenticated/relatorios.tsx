@@ -450,17 +450,17 @@ function CarteiraTermometroPage() {
                   
                   {/* Seletor Nubank vs Binance na Edição */}
                   <div className="flex items-center rounded-lg border border-neutral-700 bg-neutral-800 p-0.5 text-[10px]">
-                    <button
+                                        <button
                       type="button"
                       onClick={() => handleToggleEditCurrency("BRL")}
-                      className={ounded px-2 py-0.5 font-semibold transition }
+                      className={editCurrency === "BRL" ? "rounded px-2 py-0.5 font-semibold transition bg-emerald-600 text-white" : "rounded px-2 py-0.5 font-semibold transition text-neutral-400 hover:text-white"}
                     >
                       R$ Nubank
                     </button>
                     <button
                       type="button"
                       onClick={() => handleToggleEditCurrency("USD")}
-                      className={ounded px-2 py-0.5 font-semibold transition }
+                      className={editCurrency === "USD" ? "rounded px-2 py-0.5 font-semibold transition bg-primary text-white" : "rounded px-2 py-0.5 font-semibold transition text-neutral-400 hover:text-white"}
                     >
                       $ Binance
                     </button>
