@@ -85,6 +85,54 @@ export function useUserCurrency(): "USD" | "BRL" {
   return getUserCurrency();
 }
 
+export function setUserCurrency(c: "USD" | "BRL"): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem("crypto_radar_user_settings_v1");
+    const parsed = raw ? JSON.parse(raw) : {};
+    parsed.currency = c;
+    localStorage.setItem("crypto_radar_user_settings_v1", JSON.stringify(parsed));
+    window.location.reload();
+  } catch {}
+}
+
+export interface PortfolioPosition {
+  id: string;
+  assetId: string;
+  symbol: string;
+  name: string;
+  amount: number;
+  buyPriceUsd: number;
+  boughtAt: string;
+}
+
+const STORAGE_KEY = "crypto_radar_portfolio_v1";
+
+export function getStoredPortfolio(): PortfolioPosition[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item: any, idx: number) => ({
+      id: item.id || `pos_${idx}_${Date.now()}`,
+      assetId: item.assetId || "",
+      symbol: item.symbol || "",
+      name: item.name || "",
+      amount: Number(item.amount) || 0,
+      buyPriceUsd: Number(item.buyPriceUsd) || 0,
+      boughtAt: item.boughtAt ? String(item.boughtAt).slice(0, 10) : new Date().toISOString().slice(0, 10),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveStoredPortfolio(items: PortfolioPosition[]) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+}
+
 const KNOWN_COINGECKO_SLUGS: Record<string, string> = {
   BTC: "bitcoin",
   ETH: "ethereum",
