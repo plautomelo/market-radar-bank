@@ -19,8 +19,9 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   Layers,
+  ExternalLink,
 } from "lucide-react";
-import { fmtUsd, fmtPct, useUserCurrency, USD_TO_BRL_RATE } from "@/lib/data";
+import { fmtUsd, fmtPct, useUserCurrency, USD_TO_BRL_RATE, getUsdToBrlRate } from "@/lib/data";
 import { calculateAssetScore } from "@/lib/scoring";
 import { Button } from "@/components/ui/button";
 
@@ -110,9 +111,10 @@ function CarteiraTermometroPage() {
     setEditingIndex(typeof idx === "number" ? idx : null);
     setEditAmount(pos.amount ? String(pos.amount) : "");
     const price = Number(pos.buyPriceUsd) || 0;
+    const rate = getUsdToBrlRate();
     setEditCurrency(userCur);
     if (userCur === "BRL") {
-      setEditBuyPrice(price > 0 ? (price * USD_TO_BRL_RATE).toFixed(2) : "");
+      setEditBuyPrice(price > 0 ? (price * rate).toFixed(2) : "");
     } else {
       setEditBuyPrice(price > 0 ? String(price) : "");
     }
@@ -123,11 +125,12 @@ function CarteiraTermometroPage() {
   const handleToggleEditCurrency = (newC: "BRL" | "USD") => {
     if (newC === editCurrency) return;
     const p = parseFloat(editBuyPrice);
+    const rate = getUsdToBrlRate();
     if (!isNaN(p) && p > 0) {
       if (newC === "BRL") {
-        setEditBuyPrice((p * USD_TO_BRL_RATE).toFixed(2));
+        setEditBuyPrice((p * rate).toFixed(2));
       } else {
-        setEditBuyPrice((p / USD_TO_BRL_RATE).toFixed(2));
+        setEditBuyPrice((p / rate).toFixed(2));
       }
     }
     setEditCurrency(newC);
@@ -147,7 +150,8 @@ function CarteiraTermometroPage() {
       return;
     }
 
-    const finalPriceUsd = editCurrency === "BRL" ? priceNum / USD_TO_BRL_RATE : priceNum;
+    const rate = getUsdToBrlRate();
+    const finalPriceUsd = editCurrency === "BRL" ? priceNum / rate : priceNum;
 
     const next = positions.map((p, idx) => {
       const isTarget = (editingPosition?.id && p.id === editingPosition.id) || (editingIndex !== null && idx === editingIndex);
@@ -357,7 +361,18 @@ function CarteiraTermometroPage() {
                 summary.rows.map((row) => (
                   <tr key={row.id} className="hover:bg-neutral-800/40 transition">
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-white">{row.name}</div>
+                      <div className="flex items-center gap-1.5 font-semibold text-white">
+                        <span>{row.name}</span>
+                        <a
+                          href={`https://www.coingecko.com/en/search?q=${encodeURIComponent(row.symbol)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-neutral-500 hover:text-emerald-400 transition"
+                          title="Ver cotação oficial no CoinGecko"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
                       <div className="text-xs text-neutral-400 font-mono">{row.symbol}</div>
                     </td>
 
