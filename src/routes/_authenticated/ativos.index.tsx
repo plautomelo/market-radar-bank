@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+﻿import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/HelpTooltip";
 
 export const Route = createFileRoute("/_authenticated/ativos/")({
-  head: () => ({ meta: [{ title: "Radar & Recomendações — Longevitys" }] }),
+  head: () => ({ meta: [{ title: "Radar & Recomendações - Longevitys" }] }),
   component: RadarRecomendacoesPage,
 });
 
