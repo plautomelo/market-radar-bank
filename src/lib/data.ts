@@ -12,15 +12,35 @@ export function useIsAdmin() {
   });
 }
 
-export const fmtUsd = (v: number | null | undefined, compact = false) =>
-  v == null
-    ? "—"
-    : new Intl.NumberFormat("pt-BR", {
-        style: "currency",
-        currency: "USD",
-        notation: compact ? "compact" : "standard",
-        maximumFractionDigits: v < 1 ? 6 : 2,
-      }).format(v);
+export const USD_TO_BRL_RATE = 5.75;
+
+export function getUserCurrency(): "USD" | "BRL" {
+  if (typeof window === "undefined") return "BRL";
+  try {
+    const raw = localStorage.getItem("crypto_radar_user_settings_v1");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed.currency === "USD" || parsed.currency === "BRL") {
+        return parsed.currency;
+      }
+    }
+  } catch {}
+  return "BRL";
+}
+
+export const fmtCurrency = (vInUsd: number | null | undefined, compact = false, forceCurrency?: "USD" | "BRL") => {
+  if (vInUsd == null) return "—";
+  const currency = forceCurrency || getUserCurrency();
+  const val = currency === "BRL" ? vInUsd * USD_TO_BRL_RATE : vInUsd;
+  return new Intl.NumberFormat(currency === "BRL" ? "pt-BR" : "en-US", {
+    style: "currency",
+    currency: currency,
+    notation: compact ? "compact" : "standard",
+    maximumFractionDigits: val < 1 ? 6 : 2,
+  }).format(val);
+};
+
+export const fmtUsd = (v: number | null | undefined, compact = false) => fmtCurrency(v, compact);
 
 export const fmtPct = (v: number | null | undefined) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`);
 
