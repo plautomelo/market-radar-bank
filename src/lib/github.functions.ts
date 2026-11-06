@@ -148,7 +148,7 @@ export const syncGitHubDevelopment = createServerFn({ method: "POST" })
           }
 
           const owner = match[1];
-          const repo = match[2].replace(/\.git$/, "");
+          const repo = (match[2] ?? "").replace(/\.git$/, "");
           const apiUrl = `https://api.github.com/repos/${owner}/${repo}`;
 
           await new Promise((r) => setTimeout(r, 600));

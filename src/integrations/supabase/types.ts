@@ -170,6 +170,7 @@ export type Database = {
           execution_status: string
           finished_at: string | null
           id: string
+          provider: string | null
           records_found: number
           records_inserted: number
           records_skipped: number
@@ -184,6 +185,7 @@ export type Database = {
           execution_status?: string
           finished_at?: string | null
           id?: string
+          provider?: string | null
           records_found?: number
           records_inserted?: number
           records_skipped?: number
@@ -198,6 +200,7 @@ export type Database = {
           execution_status?: string
           finished_at?: string | null
           id?: string
+          provider?: string | null
           records_found?: number
           records_inserted?: number
           records_skipped?: number
@@ -286,32 +289,41 @@ export type Database = {
         Row: {
           asset_id: string
           created_at: string
+          forks_count: number | null
           id: string
           language: string | null
+          last_pushed_at: string | null
           repository_name: string
           repository_owner: string
           repository_url: string
           source_provider: string
+          stars_count: number | null
         }
         Insert: {
           asset_id: string
           created_at?: string
+          forks_count?: number | null
           id?: string
           language?: string | null
+          last_pushed_at?: string | null
           repository_name: string
           repository_owner: string
           repository_url: string
           source_provider?: string
+          stars_count?: number | null
         }
         Update: {
           asset_id?: string
           created_at?: string
+          forks_count?: number | null
           id?: string
           language?: string | null
+          last_pushed_at?: string | null
           repository_name?: string
           repository_owner?: string
           repository_url?: string
           source_provider?: string
+          stars_count?: number | null
         }
         Relationships: [
           {
@@ -614,8 +626,10 @@ export type Database = {
           collected_at: string
           description: string | null
           documentation_url: string | null
+          genesis_date: string | null
           headquarters: string | null
           id: string
+          maturity_status: string | null
           social_links: Json
           source_provider: string
           updated_at: string
@@ -627,8 +641,10 @@ export type Database = {
           collected_at?: string
           description?: string | null
           documentation_url?: string | null
+          genesis_date?: string | null
           headquarters?: string | null
           id?: string
+          maturity_status?: string | null
           social_links?: Json
           source_provider: string
           updated_at?: string
@@ -640,8 +656,10 @@ export type Database = {
           collected_at?: string
           description?: string | null
           documentation_url?: string | null
+          genesis_date?: string | null
           headquarters?: string | null
           id?: string
+          maturity_status?: string | null
           social_links?: Json
           source_provider?: string
           updated_at?: string

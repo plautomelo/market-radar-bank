@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ExternalLink, Coins } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/desenvolvimento")({
-  head: () => ({ meta: [{ title: "Desenvolvimento & Engenharia — Crypto Radar" }] }),
+  head: () => ({ meta: [{ title: "Desenvolvimento & Engenharia — Longevitys" }] }),
   component: DesenvolvimentoPage,
 });
 

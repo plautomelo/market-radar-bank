@@ -11,7 +11,7 @@ import { MATURITY_LABEL, fmtDate, fmtPct, fmtUsd, useIsAdmin } from "@/lib/data"
 import { enrichAsset } from "@/lib/coingecko.functions";
 
 export const Route = createFileRoute("/_authenticated/ativos/$assetId")({
-  head: () => ({ meta: [{ title: "Detalhes do ativo — Crypto Radar" }] }),
+  head: () => ({ meta: [{ title: "Detalhes do ativo — Longevitys" }] }),
   component: AssetDetail,
 });
 

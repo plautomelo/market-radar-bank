@@ -9,7 +9,7 @@ import { fmtUsd } from "@/lib/data";
 import { ExternalLink, Coins } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/protocolos")({
-  head: () => ({ meta: [{ title: "Protocolos e DeFi — Crypto Radar" }] }),
+  head: () => ({ meta: [{ title: "Protocolos e DeFi — Longevitys" }] }),
   component: ProtocolosPage,
 });
 
