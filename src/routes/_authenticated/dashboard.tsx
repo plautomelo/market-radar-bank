@@ -25,7 +25,7 @@ function Dashboard() {
           supabase.from("data_quality_issues").select("*", { count: "exact", head: true }).eq("resolution_status", "open"),
           supabase.from("assets").select("network_id, networks(name)").limit(1000),
           supabase.from("assets").select("category").limit(1000),
-          supabase.from("collection_runs").select("id, provider, data_domain, execution_status, started_at, records_inserted, error_count").order("started_at", { ascending: false }).limit(5),
+          supabase.from("collection_runs").select("id, provider:source_provider, data_domain, execution_status, started_at, records_inserted, error_count").order("started_at", { ascending: false }).limit(5),
           supabase.from("data_quality_issues").select("id, issue_type, description, severity, detected_at").eq("resolution_status", "open").order("detected_at", { ascending: false }).limit(5),
         ]);
 
