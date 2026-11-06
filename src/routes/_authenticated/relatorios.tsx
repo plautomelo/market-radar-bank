@@ -19,7 +19,7 @@ import {
   ArrowDownRight,
   Layers,
 } from "lucide-react";
-import { fmtUsd, fmtPct } from "@/lib/data";
+import { fmtUsd, fmtPct, useUserCurrency, USD_TO_BRL_RATE } from "@/lib/data";
 import { calculateAssetScore } from "@/lib/scoring";
 import { Button } from "@/components/ui/button";
 
@@ -85,8 +85,10 @@ function CarteiraTermometroPage() {
     saveStoredPortfolio(next);
   };
 
-  // Estado e métodos para Edição da Compra
+  const userCur = useUserCurrency();
+  // Estado e métodos para Edição da Compra com suporte a R$ (Nubank) e $ (Binance)
   const [editingPosition, setEditingPosition] = useState<PortfolioPosition | null>(null);
+  const [editCurrency, setEditCurrency] = useState<"BRL" | "USD">("USD");
   const [editAmount, setEditAmount] = useState<string>("");
   const [editBuyPrice, setEditBuyPrice] = useState<string>("");
   const [editBoughtAt, setEditBoughtAt] = useState<string>("");
@@ -94,8 +96,26 @@ function CarteiraTermometroPage() {
   const startEdit = (pos: PortfolioPosition) => {
     setEditingPosition(pos);
     setEditAmount(String(pos.amount));
-    setEditBuyPrice(String(pos.buyPriceUsd));
+    setEditCurrency(userCur);
+    if (userCur === "BRL") {
+      setEditBuyPrice((pos.buyPriceUsd * USD_TO_BRL_RATE).toFixed(2));
+    } else {
+      setEditBuyPrice(String(pos.buyPriceUsd));
+    }
     setEditBoughtAt(pos.boughtAt || new Date().toISOString().slice(0, 10));
+  };
+
+  const handleToggleEditCurrency = (newC: "BRL" | "USD") => {
+    if (newC === editCurrency) return;
+    const p = parseFloat(editBuyPrice);
+    if (!isNaN(p) && p > 0) {
+      if (newC === "BRL") {
+        setEditBuyPrice((p * USD_TO_BRL_RATE).toFixed(2));
+      } else {
+        setEditBuyPrice((p / USD_TO_BRL_RATE).toFixed(2));
+      }
+    }
+    setEditCurrency(newC);
   };
 
   const saveEdit = (e: React.FormEvent) => {
@@ -107,17 +127,19 @@ function CarteiraTermometroPage() {
       alert("Por favor, informe uma quantidade válida.");
       return;
     }
-    if (isNaN(priceNum) || priceNum < 0) {
+    if (isNaN(priceNum) || priceNum <= 0) {
       alert("Por favor, informe um preço de compra válido.");
       return;
     }
+
+    const finalPriceUsd = editCurrency === "BRL" ? priceNum / USD_TO_BRL_RATE : priceNum;
 
     const next = positions.map((p) => {
       if (p.id === editingPosition.id) {
         return {
           ...p,
           amount: amountNum,
-          buyPriceUsd: priceNum,
+          buyPriceUsd: finalPriceUsd,
           boughtAt: editBoughtAt || p.boughtAt,
         };
       }
@@ -421,9 +443,30 @@ function CarteiraTermometroPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-neutral-300 mb-1">
-                  Preço Médio Pago por Moeda (em USD)
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-neutral-300">
+                    Preço Unitário Pago ({editCurrency === "BRL" ? "R$ Reais" : "$ Dólares"})
+                  </label>
+                  
+                  {/* Seletor Nubank vs Binance na Edição */}
+                  <div className="flex items-center rounded-lg border border-neutral-700 bg-neutral-800 p-0.5 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleEditCurrency("BRL")}
+                      className={ounded px-2 py-0.5 font-semibold transition }
+                    >
+                      R$ Nubank
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleEditCurrency("USD")}
+                      className={ounded px-2 py-0.5 font-semibold transition }
+                    >
+                      $ Binance
+                    </button>
+                  </div>
+                </div>
+
                 <input
                   type="number"
                   step="any"
@@ -431,9 +474,19 @@ function CarteiraTermometroPage() {
                   value={editBuyPrice}
                   onChange={(e) => setEditBuyPrice(e.target.value)}
                   className="w-full rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 font-mono"
-                  placeholder="Ex: 95000.00"
+                  placeholder={editCurrency === "BRL" ? "Ex: 540000.00" : "Ex: 95000.00"}
                 />
               </div>
+
+              {editAmount && editBuyPrice && (
+                <div className="flex items-center justify-between text-xs rounded-lg bg-neutral-800/80 px-3 py-2 text-neutral-300 border border-neutral-700/60 font-mono">
+                  <span>Total desembolsado:</span>
+                  <strong className="text-emerald-400 font-bold">
+                    {editCurrency === "BRL" ? "R$ " : "$ "}
+                    {(parseFloat(editAmount || "0") * parseFloat(editBuyPrice || "0")).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                  </strong>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-neutral-300 mb-1">
