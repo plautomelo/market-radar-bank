@@ -1,11 +1,11 @@
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   LayoutDashboard, Radar, Sprout, Database, Layers, GitBranch, Plug, ShieldCheck, FlaskConical, FileText, Settings, LogOut, Menu,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { useIsAdmin } from "@/lib/data";
+import { useIsAdmin, useUserCurrency, setUserCurrency, syncPortfolioWithCloud } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import logo from "@/assets/logo_longevitys.jpg.asset.json";
 
@@ -25,6 +25,11 @@ export function AppShell() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const me = useIsAdmin();
+  const currency = useUserCurrency();
+
+  useEffect(() => {
+    syncPortfolioWithCloud();
+  }, []);
 
   async function signOut() {
     await qc.cancelQueries();
@@ -63,7 +68,17 @@ export function AppShell() {
             </div>
           ))}
         </nav>
-        <div className="border-t border-sidebar-border p-4 text-xs">
+        <div className="border-t border-sidebar-border p-4 text-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-muted-foreground font-mono text-[10px] uppercase">Moeda</span>
+            <button
+              onClick={() => setUserCurrency(currency === "USD" ? "BRL" : "USD")}
+              className="rounded border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-mono font-bold text-primary hover:bg-primary/20 transition-colors"
+              title="Clique para alternar entre Dólar e Real"
+            >
+              {currency === "USD" ? "$ USD" : "R$ BRL"}
+            </button>
+          </div>
           <div className="truncate text-muted-foreground">{me.data?.email}</div>
           <div className="font-mono uppercase text-accent">{me.data?.role}</div>
           <button onClick={signOut} className="mt-2 flex items-center gap-2 text-muted-foreground hover:text-foreground">
@@ -73,13 +88,34 @@ export function AppShell() {
       </aside>
       {open && <div className="fixed inset-0 z-30 bg-background/70 md:hidden" onClick={() => setOpen(false)} />}
       <div className="flex-1 md:pl-64">
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-b bg-background/90 px-4 py-3 backdrop-blur md:hidden">
-          <button onClick={() => setOpen(true)} aria-label="Abrir menu">
-            <Menu className="h-5 w-5" />
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b bg-background/90 px-4 py-3 backdrop-blur md:hidden">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setOpen(true)} aria-label="Abrir menu">
+              <Menu className="h-5 w-5" />
+            </button>
+            <span className="text-sm font-bold">Longevitys</span>
+          </div>
+          <button
+            onClick={() => setUserCurrency(currency === "USD" ? "BRL" : "USD")}
+            className="rounded border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-mono font-bold text-primary"
+            title="Alternar Dólar / Real"
+          >
+            {currency === "USD" ? "$ USD" : "R$ BRL"}
           </button>
-          <span className="text-sm font-bold">Longevitys</span>
         </header>
         <main className="mx-auto max-w-7xl p-4 md:p-8">
+          <div className="mb-4 hidden md:flex justify-end">
+            <button
+              onClick={() => setUserCurrency(currency === "USD" ? "BRL" : "USD")}
+              className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1 text-xs font-mono font-semibold transition-colors hover:bg-accent"
+              title="Clique para alternar moeda em todo o sistema"
+            >
+              <span className="text-muted-foreground">Exibição:</span>
+              <span className={currency === "BRL" ? "text-emerald-400 font-bold" : "text-primary font-bold"}>
+                {currency === "USD" ? "$ USD (Dólar)" : "R$ BRL (Real)"}
+              </span>
+            </button>
+          </div>
           <Outlet />
         </main>
       </div>
