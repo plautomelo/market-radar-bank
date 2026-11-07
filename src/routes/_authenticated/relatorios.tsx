@@ -98,31 +98,56 @@ function CarteiraTermometroPage() {
   // Estado e métodos para Edição da Compra com suporte a Real R$ e Dólar $
   const [editingPosition, setEditingPosition] = useState<PortfolioPosition | null>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [editCurrency, setEditCurrency] = useState<"BRL" | "USD">("USD");
+  const [editCurrency, setEditCurrency] = useState<"BRL" | "USD">("BRL");
   const [editAmount, setEditAmount] = useState<string>("");
   const [editBuyPrice, setEditBuyPrice] = useState<string>("");
   const [editBoughtAt, setEditBoughtAt] = useState<string>("");
+  const [editMarketCategory, setEditMarketCategory] = useState<"ACAO" | "FII" | "CRIPTO">("CRIPTO");
 
   const startEdit = (pos: PortfolioPosition, idx?: number) => {
     setEditingPosition(pos);
     setEditingIndex(typeof idx === "number" ? idx : null);
     setEditAmount(pos.amount ? String(pos.amount) : "");
 
+    // Detecta o mercado do ativo para pré-preencher o seletor
+    const symUp = pos.symbol?.toUpperCase() || "";
+    const isClearlyCripto =
+      !pos.id?.startsWith("b3_") &&
+      !pos.marketCategory?.startsWith("A") &&
+      !pos.marketCategory?.startsWith("F") &&
+      pos.buyCurrency !== "BRL" &&
+      !b3AssetsMap.has(symUp);
+
+    const detectedCategory: "ACAO" | "FII" | "CRIPTO" =
+      pos.marketCategory === "ACAO" ? "ACAO"
+      : pos.marketCategory === "FII" ? "FII"
+      : pos.marketCategory === "CRIPTO" ? "CRIPTO"
+      : pos.id?.startsWith("b3_fii_") || b3AssetsMap.get(symUp)?.category === "FII" ? "FII"
+      : pos.id?.startsWith("b3_") || b3AssetsMap.has(symUp) ? "ACAO"
+      : isClearlyCripto ? "CRIPTO"
+      : pos.buyCurrency === "BRL" && !b3AssetsMap.has(symUp) ? "CRIPTO"
+      : "CRIPTO";
+
+    setEditMarketCategory(detectedCategory);
+
     // Normalização segura do preço pago
     let price = Number(pos.buyPriceUsd) || 0;
-    const isB3 = pos.id?.startsWith("b3_") || pos.buyCurrency === "BRL";
-    if (isB3 && price > 5 && pos.buyCurrency === "BRL") {
-      // Já salvo em BRL
+    const isB3detected = detectedCategory !== "CRIPTO";
+    if (isB3detected && price > 5 && pos.buyCurrency === "BRL") {
       price = price / rate;
     }
 
-    setEditCurrency(userCur);
-    if (userCur === "BRL") {
+    // Define a moeda padrão com base na categoria
+    const defaultCur: "BRL" | "USD" = detectedCategory !== "CRIPTO" ? "BRL" : (pos.buyCurrency || "USD") as "BRL" | "USD";
+    setEditCurrency(defaultCur);
+    if (defaultCur === "BRL") {
       setEditBuyPrice(price > 0 ? (price * rate).toFixed(2) : "");
     } else {
-      setEditBuyPrice(price > 0 ? String(price) : "");
+      setEditBuyPrice(price > 0 ? price.toFixed(6).replace(/\.?0+$/, "") : "");
     }
-    const cleanDate = pos.boughtAt || pos.date ? String(pos.boughtAt || pos.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const cleanDate = pos.boughtAt || pos.date
+      ? String(pos.boughtAt || pos.date).slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
     setEditBoughtAt(cleanDate);
   };
 
@@ -155,14 +180,29 @@ function CarteiraTermometroPage() {
 
     const finalPriceUsd = editCurrency === "BRL" ? priceNum / rate : priceNum;
 
+    // Define o ID correto do ativo com base na categoria escolhida
+    // Garante que a re-classificação do mercado seja salva junto com o registro
     const next = positions.map((p, idx) => {
       const isTarget = (editingPosition?.id && p.id === editingPosition.id) || (editingIndex !== null && idx === editingIndex);
       if (isTarget) {
+        // Atualiza o id prefix e buyCurrency para refletir a categoria corrigida
+        let newId = p.id;
+        // Se o usuário mudou de CRIPTO para B3, garantimos que o id tenha prefixo b3_
+        if (editMarketCategory !== "CRIPTO" && !newId.startsWith("b3_")) {
+          newId = `b3_${editMarketCategory === "FII" ? "fii_" : ""}${p.symbol.toLowerCase()}_${Date.now()}`;
+        }
+        // Se o usuário mudou de B3 para CRIPTO, remove o prefixo b3_
+        if (editMarketCategory === "CRIPTO" && newId.startsWith("b3_")) {
+          newId = p.assetId || `cripto_${p.symbol.toLowerCase()}_${Date.now()}`;
+        }
+
         return {
           ...p,
+          id: newId,
           amount: amountNum,
           buyPriceUsd: finalPriceUsd,
           buyCurrency: editCurrency,
+          marketCategory: editMarketCategory,
           boughtAt: editBoughtAt || p.boughtAt || new Date().toISOString().slice(0, 10),
           date: editBoughtAt || p.date || new Date().toISOString().slice(0, 10),
         };
@@ -199,28 +239,50 @@ function CarteiraTermometroPage() {
     const rows = positions.map((p, pIdx) => {
       const symUpper = p.symbol ? p.symbol.toUpperCase() : "";
       const b3Asset = b3AssetsMap.get(symUpper) || b3AssetsMap.get(p.assetId?.toUpperCase());
-      const isB3 = !!b3Asset || p.id?.startsWith("b3_") || p.buyCurrency === "BRL";
 
-      // Classificação precisa da categoria de investimento
-      let marketCategory: "ACAO" | "FII" | "CRIPTO" = "CRIPTO";
-      if (isB3) {
-        if (
+      // ─────────────────────────────────────────────────────────────────
+      // CLASSIFICAÇÃO DO MERCADO DO ATIVO — Prioridades (ordem decrescente):
+      //   1. Campo explícito salvo pelo usuário (p.marketCategory)
+      //   2. Prefixo do ID (b3_ → B3; cripto_ → CRIPTO)
+      //   3. Encontrado no catálogo B3 (b3AssetsMap)
+      //   4. Fallback: se buyCurrency for BRL + não for símbolo cripto → B3
+      // ─────────────────────────────────────────────────────────────────
+      let marketCategory: "ACAO" | "FII" | "CRIPTO";
+
+      if (p.marketCategory === "ACAO" || p.marketCategory === "FII" || p.marketCategory === "CRIPTO") {
+        // 1. Usuário definiu explicitamente via modal de edição
+        marketCategory = p.marketCategory;
+      } else if (p.id?.startsWith("b3_fii_")) {
+        marketCategory = "FII";
+      } else if (p.id?.startsWith("b3_")) {
+        // Verifica se é FII pelo ticker (termina em 11) ou pelo catálogo
+        marketCategory =
           b3Asset?.category === "FII" ||
           symUpper.endsWith("11") ||
-          p.id?.startsWith("b3_fii_") ||
-          (p.name && /fii|fundo imob/i.test(p.name))
-        ) {
-          marketCategory = "FII";
-        } else {
-          marketCategory = "ACAO";
-        }
+          (p.name ? /fii|fundo imob/i.test(p.name) : false)
+            ? "FII"
+            : "ACAO";
+      } else if (b3Asset) {
+        // 3. Encontrado no catálogo B3 pelo ticker
+        marketCategory = b3Asset.category === "FII" ? "FII" : "ACAO";
+      } else if (p.id?.startsWith("cripto_")) {
+        marketCategory = "CRIPTO";
+      } else {
+        // 4. Fallback: BRL sem ser B3 → ainda cripto (Nubank também vende cripto em BRL!)
+        // Usamos buyCurrency === "BRL" APENAS quando o ID começa com b3_ (já tratado acima)
+        // Qualquer outro ativo que não foi encontrado no catálogo B3 é CRIPTO por padrão
+        marketCategory = "CRIPTO";
       }
 
-      // Normalização do preço de compra:
-      // Se for ativo B3 e buyPriceUsd foi salvo sem dividir pelo rate (ex: 22.80 em vez de 22.80 / 5.50), normalizamos para USD base
+      const isB3 = marketCategory === "ACAO" || marketCategory === "FII";
+
+      // Normalização do preço de compra para USD base:
+      // - Ativos B3: sempre salvos em BRL cru → dividir pelo rate para normalizar para USD
+      // - Cripto comprada no Nubank em BRL: o buyPriceUsd também vem em BRL → dividir pelo rate
+      //   (apenas se buyCurrency === "BRL"; se buyCurrency for USD, já está normalizado)
       let normalizedBuyPriceUsd = p.buyPriceUsd;
-      if (isB3 && p.buyCurrency === "BRL" && p.buyPriceUsd > 10 && !p.id?.includes("_usd_")) {
-        // Detecta se foi salvo em BRL cru
+      if (p.buyCurrency === "BRL" && p.buyPriceUsd > 0) {
+        // Independentemente de ser B3 ou Cripto comprada em reais, normalizamos para USD
         normalizedBuyPriceUsd = p.buyPriceUsd / rate;
       }
 
@@ -983,10 +1045,10 @@ function CarteiraTermometroPage() {
         </div>
       </div>
 
-      {/* Modal de Edição de Compra */}
+      {/* Modal de Edição de Compra — Completo */}
       {editingPosition && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-xl border border-neutral-800 bg-neutral-900 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-md rounded-xl border border-neutral-800 bg-neutral-900 p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -994,7 +1056,7 @@ function CarteiraTermometroPage() {
                   Editar Compra: {editingPosition.name} ({editingPosition.symbol})
                 </h3>
                 <p className="text-xs text-neutral-400 mt-0.5">
-                  Altere a quantidade, o preço pago ou a data da compra.
+                  Altere quantidade, preço, data e mercado de registro.
                 </p>
               </div>
               <button
@@ -1006,6 +1068,80 @@ function CarteiraTermometroPage() {
             </div>
 
             <form onSubmit={saveEdit} className="space-y-4 pt-1">
+
+              {/* ── MERCADO DO ATIVO ── */}
+              <div>
+                <label className="block text-xs font-semibold text-neutral-300 mb-2">
+                  📊 Mercado / Tipo de Ativo
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditMarketCategory("ACAO");
+                      setEditCurrency("BRL");
+                    }}
+                    className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-xs font-bold transition ${
+                      editMarketCategory === "ACAO"
+                        ? "bg-emerald-600/30 border-emerald-500 text-emerald-300"
+                        : "bg-neutral-800 border-neutral-700 text-neutral-400 hover:border-neutral-500"
+                    }`}
+                  >
+                    <Landmark className="h-4 w-4" />
+                    <span>Ação B3</span>
+                    <span className="text-[9px] font-normal opacity-70">Nubank / XP / Rico</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditMarketCategory("FII");
+                      setEditCurrency("BRL");
+                    }}
+                    className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-xs font-bold transition ${
+                      editMarketCategory === "FII"
+                        ? "bg-amber-600/30 border-amber-500 text-amber-300"
+                        : "bg-neutral-800 border-neutral-700 text-neutral-400 hover:border-neutral-500"
+                    }`}
+                  >
+                    <Building2 className="h-4 w-4" />
+                    <span>FII B3</span>
+                    <span className="text-[9px] font-normal opacity-70">Fundo Imobiliário</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditMarketCategory("CRIPTO");
+                      setEditCurrency("USD");
+                    }}
+                    className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-xs font-bold transition ${
+                      editMarketCategory === "CRIPTO"
+                        ? "bg-primary/30 border-primary text-primary"
+                        : "bg-neutral-800 border-neutral-700 text-neutral-400 hover:border-neutral-500"
+                    }`}
+                  >
+                    <Coins className="h-4 w-4" />
+                    <span>Cripto</span>
+                    <span className="text-[9px] font-normal opacity-70">Bitcoin / Altcoins</span>
+                  </button>
+                </div>
+
+                {/* Badge de confirmação do mercado selecionado */}
+                <div className={`mt-2 rounded-lg px-3 py-2 text-xs font-mono border ${
+                  editMarketCategory === "ACAO"
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                    : editMarketCategory === "FII"
+                    ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                    : "bg-primary/10 border-primary/30 text-primary"
+                }`}>
+                  {editMarketCategory === "ACAO" && "✅ Classificado como Ação da Bolsa B3 (cotação em R$)"}
+                  {editMarketCategory === "FII" && "✅ Classificado como Fundo Imobiliário B3 (renda passiva em R$)"}
+                  {editMarketCategory === "CRIPTO" && "✅ Classificado como Criptoativo (cotação global em USD)"}
+                </div>
+              </div>
+
+              {/* ── QUANTIDADE ── */}
               <div>
                 <label className="block text-xs font-semibold text-neutral-300 mb-1">
                   Quantidade ({editingPosition.symbol})
@@ -1017,31 +1153,36 @@ function CarteiraTermometroPage() {
                   value={editAmount}
                   onChange={(e) => setEditAmount(e.target.value)}
                   className="w-full rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 font-mono"
-                  placeholder="Ex: 100"
+                  placeholder={editMarketCategory !== "CRIPTO" ? "Ex: 100" : "Ex: 0.00345"}
                 />
               </div>
 
+              {/* ── PREÇO UNITÁRIO + MOEDA ── */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-semibold text-neutral-300">
                     Preço Unitário Pago ({editCurrency === "BRL" ? "Real R$" : "Dólar $"})
                   </label>
-                  
-                  {/* Seletor Real R$ vs Dólar $ na Edição */}
+
+                  {/* Seletor de moeda */}
                   <div className="flex items-center rounded-lg border border-neutral-700 bg-neutral-800 p-0.5 text-[10px]">
                     <button
                       type="button"
                       onClick={() => handleToggleEditCurrency("BRL")}
-                      className={editCurrency === "BRL" ? "rounded px-2 py-0.5 font-semibold transition bg-emerald-600 text-white" : "rounded px-2 py-0.5 font-semibold transition text-neutral-400 hover:text-white"}
+                      className={editCurrency === "BRL"
+                        ? "rounded px-2.5 py-1 font-bold transition bg-emerald-600 text-white"
+                        : "rounded px-2.5 py-1 font-semibold transition text-neutral-400 hover:text-white"}
                     >
-                      Real R$
+                      R$ Real
                     </button>
                     <button
                       type="button"
                       onClick={() => handleToggleEditCurrency("USD")}
-                      className={editCurrency === "USD" ? "rounded px-2 py-0.5 font-semibold transition bg-primary text-white" : "rounded px-2 py-0.5 font-semibold transition text-neutral-400 hover:text-white"}
+                      className={editCurrency === "USD"
+                        ? "rounded px-2.5 py-1 font-bold transition bg-primary text-white"
+                        : "rounded px-2.5 py-1 font-semibold transition text-neutral-400 hover:text-white"}
                     >
-                      Dólar $
+                      $ Dólar
                     </button>
                   </div>
                 </div>
@@ -1057,12 +1198,29 @@ function CarteiraTermometroPage() {
                 />
               </div>
 
+              {/* ── DATA DA COMPRA ── */}
+              <div>
+                <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                  📅 Data da Compra
+                </label>
+                <input
+                  type="date"
+                  value={editBoughtAt}
+                  onChange={(e) => setEditBoughtAt(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 font-mono"
+                />
+              </div>
+
+              {/* ── TOTAL DESEMBOLSADO ── */}
               {editAmount && editBuyPrice && (
-                <div className="flex items-center justify-between text-xs rounded-lg bg-neutral-800/80 px-3 py-2 text-neutral-300 border border-neutral-700/60 font-mono">
-                  <span>Total desembolsado:</span>
+                <div className="flex items-center justify-between text-xs rounded-lg bg-neutral-800/80 px-3 py-2.5 text-neutral-300 border border-neutral-700/60 font-mono">
+                  <span>💰 Total desembolsado:</span>
                   <strong className="text-emerald-400 font-bold">
                     {editCurrency === "BRL" ? "R$ " : "$ "}
-                    {(parseFloat(editAmount || "0") * parseFloat(editBuyPrice || "0")).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                    {(parseFloat(editAmount || "0") * parseFloat(editBuyPrice || "0")).toLocaleString("pt-BR", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: editCurrency === "USD" ? 6 : 2,
+                    })}
                   </strong>
                 </div>
               )}
