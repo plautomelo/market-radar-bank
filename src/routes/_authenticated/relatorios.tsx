@@ -117,7 +117,7 @@ function CarteiraTermometroPage() {
     } else {
       setEditBuyPrice(price > 0 ? String(price) : "");
     }
-    const cleanDate = pos.boughtAt || pos.date ? String(pos.boughtAt || pos.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const cleanDate = pos.boughtAt ? String(pos.boughtAt).slice(0, 10) : new Date().toISOString().slice(0, 10);
     setEditBoughtAt(cleanDate);
   };
 
@@ -159,7 +159,7 @@ function CarteiraTermometroPage() {
           buyPriceUsd: finalPriceUsd,
           buyCurrency: editCurrency,
           boughtAt: editBoughtAt || p.boughtAt || new Date().toISOString().slice(0, 10),
-          date: editBoughtAt || p.date || new Date().toISOString().slice(0, 10),
+          boughtAt: editBoughtAt || p.boughtAt || new Date().toISOString().slice(0, 10),
         };
       }
       return p;
