@@ -24,7 +24,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
-import { fmtUsd, fmtPct, getUserCurrency, USD_TO_BRL_RATE, getUsdToBrlRate, getCoinGeckoUrl } from "@/lib/data";
+import { fmtUsd, fmtPct, getUserCurrency, USD_TO_BRL_RATE, getUsdToBrlRate, getCoinGeckoUrl, saveStoredPortfolio } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/HelpTooltip";
 
@@ -262,7 +262,7 @@ function RadarRecomendacoesPage() {
         });
       });
 
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(currentList));
+      saveStoredPortfolio(currentList);
       setBasketSuccess(true);
       setTimeout(() => setBasketSuccess(false), 3500);
     } catch (e) {
@@ -343,7 +343,7 @@ function RadarRecomendacoesPage() {
         boughtAt: new Date().toISOString(),
       });
 
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(currentList));
+      saveStoredPortfolio(currentList);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (e) {
