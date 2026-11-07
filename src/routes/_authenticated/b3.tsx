@@ -37,6 +37,7 @@ import {
   fetchOfficialSelicRate,
   calculateGrahamPrice,
   calculateBazinPrice,
+  calculateB3Score,
   saveCustomB3Asset,
   removeCustomB3Asset,
   syncCustomB3WithCloud,
@@ -71,13 +72,13 @@ function B3DividendosPage() {
   // Estado do modal de compra
   const [buyAmount, setBuyAmount] = useState<string>("");
   const [buyPrice, setBuyPrice] = useState<string>("");
-  const [buyDate, setBuyDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [buyDate, setBuyDate] = useState<string>(new Date().toISOString().split("T")[0]);
   const [isSaving, setIsSaving] = useState(false);
 
   // Inicializa dados e busca taxa Selic oficial
   useEffect(() => {
     syncCustomB3WithCloud().then(() => {
-      setAssets(getB3Assets() ?? []);
+      setAssets(getB3Assets());
     });
     fetchOfficialSelicRate().then((rate) => setSelicRate(rate));
   }, []);
@@ -97,7 +98,7 @@ function B3DividendosPage() {
       const rate = await fetchOfficialSelicRate();
       setSelicRate(rate);
       await syncCustomB3WithCloud();
-      setAssets(getB3Assets() ?? []);
+      setAssets(getB3Assets());
       toast.success("Indicadores e cotações da B3 atualizados!");
     } catch {
       toast.error("Erro ao atualizar cotações.");
@@ -144,11 +145,31 @@ function B3DividendosPage() {
     return [...assets].sort((a, b) => b.score - a.score)[0];
   }, [assets]);
 
+  // Dossiê Analítico Recalculado em Tempo Real (Evita dados desatualizados ou incompletos em cache)
+  const dossierAnalysis = useMemo(() => {
+    if (!selectedAsset) return null;
+    return calculateB3Score({
+      category: selectedAsset.category,
+      sector: selectedAsset.sector,
+      current_price: selectedAsset.current_price,
+      dividend_yield: selectedAsset.dividend_yield,
+      dividend_12m: selectedAsset.dividend_12m,
+      pl: selectedAsset.pl,
+      pvp: selectedAsset.pvp,
+      roe: selectedAsset.roe,
+      margem_liquida: selectedAsset.margem_liquida,
+      divida_liquida_ebitda: selectedAsset.divida_liquida_ebitda,
+      liquidez_corrente: selectedAsset.liquidez_corrente,
+      lpa: selectedAsset.lpa,
+      vpa: selectedAsset.vpa,
+    });
+  }, [selectedAsset]);
+
   // PUXAR ATIVO DO UNIVERSO B3 PARA A LISTA AUTOMATICAMENTE AO CLICAR
   const handleImportAssetFromUniverse = (item: B3Stock) => {
     // 1. Salva na lista do usuário (localStorage + nuvem Supabase)
     saveCustomB3Asset(item);
-    setAssets(getB3Assets() ?? []);
+    setAssets(getB3Assets());
 
     // 2. Fecha o modal de busca e limpa o texto
     setIsSearchModalOpen(false);
@@ -200,6 +221,7 @@ function B3DividendosPage() {
         amount: qty,
         buyPriceUsd: prc / rate, // Normalizado para cálculo contábil multi-moeda
         buyCurrency: "BRL",
+        date: buyDate,
         boughtAt: buyDate,
       };
 
@@ -221,7 +243,7 @@ function B3DividendosPage() {
   // Remover ativo customizado da lista
   const handleRemoveCustom = (ticker: string) => {
     removeCustomB3Asset(ticker);
-    setAssets(getB3Assets() ?? []);
+    setAssets(getB3Assets());
     toast.info(`${ticker} removido da sua lista.`);
   };
 
@@ -755,129 +777,177 @@ function B3DividendosPage() {
             </div>
 
             {/* BANNER INSTITUCIONAL DO SINAL DE MERCADO & SCORE */}
-            <div
-              className={`mt-4 rounded-xl p-3.5 border flex items-start gap-3 ${
-                selectedAsset.signal === "FORTE COMPRA"
-                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-                  : selectedAsset.signal === "COMPRA MODERADA"
-                  ? "bg-blue-500/10 border-blue-500/30 text-blue-400"
-                  : selectedAsset.signal === "NEUTRO"
-                  ? "bg-zinc-500/10 border-zinc-500/30 text-zinc-300"
-                  : "bg-rose-500/10 border-rose-500/30 text-rose-400"
-              }`}
-            >
-              {selectedAsset.signal === "ALTO RISCO" ? (
-                <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-rose-400" />
-              ) : selectedAsset.signal === "FORTE COMPRA" ? (
-                <ShieldCheck className="h-5 w-5 shrink-0 mt-0.5 text-emerald-400" />
-              ) : (
-                <Info className="h-5 w-5 shrink-0 mt-0.5" />
-              )}
-              <div className="text-xs space-y-1">
-                <div className="flex items-center gap-2 font-mono font-bold tracking-wider uppercase">
-                  <span>Sinal: {selectedAsset.signal}</span>
-                  <span>•</span>
-                  <span>Score Quantitativo: {selectedAsset.score}/100</span>
-                </div>
-                <p className="text-foreground/90 font-normal leading-relaxed">
-                  {selectedAsset.verdict}
-                </p>
-              </div>
-            </div>
+            {(() => {
+              const signal = dossierAnalysis?.signal || selectedAsset.signal;
+              const score = dossierAnalysis?.score ?? selectedAsset.score;
+              const verdict = dossierAnalysis?.verdict || selectedAsset.verdict;
+              const grahamPrice = dossierAnalysis?.graham_price ?? selectedAsset.graham_price;
+              const grahamUpside = dossierAnalysis?.graham_upside ?? selectedAsset.graham_upside;
+              const bazinPrice = dossierAnalysis?.bazin_price ?? selectedAsset.bazin_price;
+              const bazinUpside = dossierAnalysis?.bazin_upside ?? selectedAsset.bazin_upside;
+              const pros = dossierAnalysis?.pros && dossierAnalysis.pros.length > 0
+                ? dossierAnalysis.pros
+                : selectedAsset.pros && selectedAsset.pros.length > 0
+                ? selectedAsset.pros
+                : [];
+              const cons = dossierAnalysis?.cons && dossierAnalysis.cons.length > 0
+                ? dossierAnalysis.cons
+                : selectedAsset.cons && selectedAsset.cons.length > 0
+                ? selectedAsset.cons
+                : [];
 
-            {/* Métricas Graham e Bazin */}
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
-                <div className="text-[10px] font-mono text-muted-foreground">PREÇO JUSTO GRAHAM</div>
-                <div className="mt-1 text-sm font-bold font-mono text-foreground">
-                  {selectedAsset.graham_price > 0 ? `R$ ${selectedAsset.graham_price.toFixed(2)}` : "N/A (FII)"}
-                </div>
-                <div className="text-[10px] font-mono">
-                  {selectedAsset.graham_upside > 0 ? (
-                    <span className="text-emerald-400">+{selectedAsset.graham_upside}% de margem</span>
-                  ) : (
-                    <span className="text-rose-400">{selectedAsset.graham_upside}% (acima do justo)</span>
-                  )}
-                </div>
-              </div>
+              return (
+                <>
+                  <div
+                    className={`mt-4 rounded-xl p-3.5 border flex items-start gap-3 ${
+                      signal === "FORTE COMPRA"
+                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                        : signal === "COMPRA MODERADA"
+                        ? "bg-blue-500/10 border-blue-500/30 text-blue-400"
+                        : signal === "NEUTRO"
+                        ? "bg-zinc-500/10 border-zinc-500/30 text-zinc-300"
+                        : "bg-rose-500/10 border-rose-500/30 text-rose-400"
+                    }`}
+                  >
+                    {signal === "ALTO RISCO" ? (
+                      <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-rose-400" />
+                    ) : signal === "FORTE COMPRA" ? (
+                      <ShieldCheck className="h-5 w-5 shrink-0 mt-0.5 text-emerald-400" />
+                    ) : (
+                      <Info className="h-5 w-5 shrink-0 mt-0.5" />
+                    )}
+                    <div className="text-xs space-y-1">
+                      <div className="flex items-center gap-2 font-mono font-bold tracking-wider uppercase">
+                        <span>Sinal: {signal}</span>
+                        <span>•</span>
+                        <span>Score Quantitativo: {score}/100</span>
+                      </div>
+                      <p className="text-foreground/90 font-normal leading-relaxed">
+                        {verdict}
+                      </p>
+                    </div>
+                  </div>
 
-              <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
-                <div className="text-[10px] font-mono text-muted-foreground">PREÇO TETO BAZIN</div>
-                <div className="mt-1 text-sm font-bold font-mono text-foreground">
-                  R$ {selectedAsset.bazin_price.toFixed(2)}
-                </div>
-                <div className="text-[10px] font-mono">
-                  {selectedAsset.bazin_upside > 0 ? (
-                    <span className="text-emerald-400">+{selectedAsset.bazin_upside}% de margem</span>
-                  ) : (
-                    <span className="text-rose-400">{selectedAsset.bazin_upside}% (acima do teto)</span>
-                  )}
-                </div>
-              </div>
+                  {/* Métricas Graham e Bazin / Valor Patrimonial para FIIs */}
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
+                      <div className="text-[10px] font-mono text-muted-foreground uppercase">
+                        {selectedAsset.category === "FII" ? "VALOR PATRIMONIAL (VP)" : "PREÇO JUSTO GRAHAM"}
+                      </div>
+                      <div className="mt-1 text-sm font-bold font-mono text-foreground">
+                        {selectedAsset.category === "FII"
+                          ? `R$ ${selectedAsset.vpa.toFixed(2)}`
+                          : grahamPrice > 0
+                          ? `R$ ${grahamPrice.toFixed(2)}`
+                          : "N/A (FII)"}
+                      </div>
+                      <div className="text-[10px] font-mono">
+                        {selectedAsset.category === "FII" ? (
+                          selectedAsset.pvp <= 1.0 ? (
+                            <span className="text-emerald-400">P/VP {selectedAsset.pvp.toFixed(2)}x (desconto)</span>
+                          ) : (
+                            <span className="text-amber-400">P/VP {selectedAsset.pvp.toFixed(2)}x (ágio)</span>
+                          )
+                        ) : grahamUpside > 0 ? (
+                          <span className="text-emerald-400">+{grahamUpside}% de margem</span>
+                        ) : (
+                          <span className="text-rose-400">{grahamUpside}% (acima do justo)</span>
+                        )}
+                      </div>
+                    </div>
 
-              <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
-                <div className="text-[10px] font-mono text-muted-foreground">P/L & P/VP</div>
-                <div className="mt-1 text-sm font-bold font-mono text-foreground">
-                  {selectedAsset.pl > 0 ? `${selectedAsset.pl.toFixed(1)}x` : "-"} / {selectedAsset.pvp.toFixed(2)}x
-                </div>
-                <div className="text-[10px] text-muted-foreground">Múltiplos de valor</div>
-              </div>
+                    <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
+                      <div className="text-[10px] font-mono text-muted-foreground uppercase">PREÇO TETO BAZIN</div>
+                      <div className="mt-1 text-sm font-bold font-mono text-foreground">
+                        R$ {bazinPrice.toFixed(2)}
+                      </div>
+                      <div className="text-[10px] font-mono">
+                        {bazinUpside > 0 ? (
+                          <span className="text-emerald-400">+{bazinUpside}% de margem</span>
+                        ) : (
+                          <span className="text-rose-400">{bazinUpside}% (acima do teto)</span>
+                        )}
+                      </div>
+                    </div>
 
-              <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
-                <div className="text-[10px] font-mono text-muted-foreground">ROE & MARGEM LÍQ.</div>
-                <div className="mt-1 text-sm font-bold font-mono text-foreground">
-                  {selectedAsset.roe.toFixed(1)}% / {selectedAsset.margem_liquida.toFixed(1)}%
-                </div>
-                <div className="text-[10px] text-muted-foreground">Rentabilidade líquida</div>
-              </div>
-            </div>
+                    <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
+                      <div className="text-[10px] font-mono text-muted-foreground uppercase">
+                        {selectedAsset.category === "FII" ? "P/VP & DY MÊS" : "P/L & P/VP"}
+                      </div>
+                      <div className="mt-1 text-sm font-bold font-mono text-foreground">
+                        {selectedAsset.category === "FII"
+                          ? `${selectedAsset.pvp.toFixed(2)}x / ${(selectedAsset.dividend_yield / 12).toFixed(2)}%`
+                          : `${selectedAsset.pl > 0 ? `${selectedAsset.pl.toFixed(1)}x` : "-"} / ${selectedAsset.pvp.toFixed(2)}x`}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground">
+                        {selectedAsset.category === "FII" ? "Múltiplos imobiliários" : "Múltiplos de valor"}
+                      </div>
+                    </div>
 
-            {/* SEÇÕES DE PRÓS E CONTRAS DETALHADAS */}
-            <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {/* PONTOS POSITIVOS / PRÓS */}
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
-                <h4 className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-bold flex items-center gap-1.5">
-                  <ThumbsUp className="h-4 w-4" />
-                  O que joga a favor (Prós):
-                </h4>
-                <ul className="mt-2.5 space-y-2 text-xs text-foreground/90">
-                  {(selectedAsset.pros ?? []).length > 0 ? (
-                    (selectedAsset.pros ?? []).map((p, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                        <span>{p}</span>
-                      </li>
-                    ))
-                  ) : (
-                    <li className="text-muted-foreground italic text-[11px]">
-                      Nenhum catalisador de desconto ou dividendos no momento.
-                    </li>
-                  )}
-                </ul>
-              </div>
+                    <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
+                      <div className="text-[10px] font-mono text-muted-foreground uppercase">
+                        {selectedAsset.category === "FII" ? "PROVENTO 12M / COTA" : "ROE & MARGEM LÍQ."}
+                      </div>
+                      <div className="mt-1 text-sm font-bold font-mono text-foreground">
+                        {selectedAsset.category === "FII"
+                          ? `R$ ${selectedAsset.dividend_12m.toFixed(2)}`
+                          : `${selectedAsset.roe.toFixed(1)}% / ${selectedAsset.margem_liquida.toFixed(1)}%`}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground">
+                        {selectedAsset.category === "FII" ? "Rendimento acumulado" : "Rentabilidade líquida"}
+                      </div>
+                    </div>
+                  </div>
 
-              {/* PONTOS DE ALERTA & RISCO / CONTRAS */}
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-4">
-                <h4 className="text-xs font-mono uppercase tracking-wider text-rose-400 font-bold flex items-center gap-1.5">
-                  <ThumbsDown className="h-4 w-4" />
-                  Por que há cautela / Alertas (Contras):
-                </h4>
-                <ul className="mt-2.5 space-y-2 text-xs text-foreground/90">
-                  {(selectedAsset.cons ?? []).length > 0 ? (
-                    (selectedAsset.cons ?? []).map((c, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <AlertOctagon className="h-3.5 w-3.5 text-rose-400 shrink-0 mt-0.5" />
-                        <span>{c}</span>
-                      </li>
-                    ))
-                  ) : (
-                    <li className="text-emerald-400 font-semibold text-[11px]">
-                      Nenhum ponto grave de risco ou sobrepreço identificado.
-                    </li>
-                  )}
-                </ul>
-              </div>
-            </div>
+                  {/* SEÇÕES DE PRÓS E CONTRAS DETALHADAS */}
+                  <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {/* PONTOS POSITIVOS / PRÓS */}
+                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+                      <h4 className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-bold flex items-center gap-1.5">
+                        <ThumbsUp className="h-4 w-4" />
+                        O que joga a favor (Prós):
+                      </h4>
+                      <ul className="mt-2.5 space-y-2 text-xs text-foreground/90">
+                        {pros.length > 0 ? (
+                          pros.map((p, idx) => (
+                            <li key={idx} className="flex items-start gap-2">
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                              <span>{p}</span>
+                            </li>
+                          ))
+                        ) : (
+                          <li className="text-muted-foreground italic text-[11px]">
+                            Nenhum catalisador de desconto ou dividendos no momento.
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+
+                    {/* PONTOS DE ALERTA & RISCO / CONTRAS */}
+                    <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-4">
+                      <h4 className="text-xs font-mono uppercase tracking-wider text-rose-400 font-bold flex items-center gap-1.5">
+                        <ThumbsDown className="h-4 w-4" />
+                        Por que há cautela / Alertas (Contras):
+                      </h4>
+                      <ul className="mt-2.5 space-y-2 text-xs text-foreground/90">
+                        {cons.length > 0 ? (
+                          cons.map((c, idx) => (
+                            <li key={idx} className="flex items-start gap-2">
+                              <AlertOctagon className="h-3.5 w-3.5 text-rose-400 shrink-0 mt-0.5" />
+                              <span>{c}</span>
+                            </li>
+                          ))
+                        ) : (
+                          <li className="text-emerald-400 font-semibold text-[11px]">
+                            Nenhum ponto grave de risco ou sobrepreço identificado.
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
 
             {/* Link para conferir no RI / Status Invest */}
             <div className="mt-3 flex items-center gap-2 pt-2 border-t border-border/40 text-[11px] text-muted-foreground">
