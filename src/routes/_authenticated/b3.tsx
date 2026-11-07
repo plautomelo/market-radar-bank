@@ -20,6 +20,8 @@ import {
   X,
   RefreshCw,
   HelpCircle,
+  BookmarkCheck,
+  Trash2,
 } from "lucide-react";
 import {
   B3Stock,
@@ -28,6 +30,10 @@ import {
   fetchOfficialSelicRate,
   calculateGrahamPrice,
   calculateBazinPrice,
+  saveCustomB3Asset,
+  removeCustomB3Asset,
+  syncCustomB3WithCloud,
+  createDynamicB3Stock,
 } from "@/lib/b3";
 import {
   getStoredPortfolio,
@@ -49,15 +55,26 @@ function B3DividendosPage() {
   const [selectedAsset, setSelectedAsset] = useState<B3Stock | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  // Modal para adicionar nova ação que não estava no catálogo
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [customTicker, setCustomTicker] = useState("");
+  const [customName, setCustomName] = useState("");
+  const [customCategory, setCustomCategory] = useState<B3Category>("AÇÃO");
+  const [customSector, setCustomSector] = useState("Bancos");
+  const [customPrice, setCustomPrice] = useState("");
+  const [customDy, setCustomDy] = useState("");
+
   // Estado do modal de compra
   const [buyAmount, setBuyAmount] = useState<string>("");
   const [buyPrice, setBuyPrice] = useState<string>("");
-  const [buyDate, setBuyDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [buyDate, setBuyDate] = useState<string>(new Date().toISOString().split("T")[0]);
   const [isSaving, setIsSaving] = useState(false);
 
   // Inicializa dados e busca taxa Selic oficial
   useEffect(() => {
-    setAssets(getB3Assets());
+    syncCustomB3WithCloud().then(() => {
+      setAssets(getB3Assets());
+    });
     fetchOfficialSelicRate().then((rate) => setSelicRate(rate));
   }, []);
 
@@ -66,8 +83,9 @@ function B3DividendosPage() {
     try {
       const rate = await fetchOfficialSelicRate();
       setSelicRate(rate);
+      await syncCustomB3WithCloud();
       setAssets(getB3Assets());
-      toast.success("Indicadores e taxa Selic atualizados com sucesso!");
+      toast.success("Indicadores e cotações atualizados!");
     } catch {
       toast.error("Erro ao atualizar cotações.");
     } finally {
@@ -100,6 +118,9 @@ function B3DividendosPage() {
       return true;
     });
   }, [assets, search, selectedFilter]);
+
+  // Se o usuário digitou uma busca que não deu nenhum resultado
+  const hasNoResults = search.trim().length > 0 && filteredAssets.length === 0;
 
   // Ativo Destaque da B3 (Alpha Pick: maior score e margem de segurança)
   const topAlphaB3 = useMemo(() => {
@@ -142,7 +163,7 @@ function B3DividendosPage() {
         amount: qty,
         buyPriceUsd: prc, // Armazena o valor informado em R$
         buyCurrency: "BRL",
-        boughtAt: buyDate,
+        date: buyDate,
       };
 
       const updated = [newPos, ...currentList];
@@ -158,6 +179,57 @@ function B3DividendosPage() {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  // Abrir modal de criação dinâmica
+  const handleOpenAddCustom = (prefilledTicker?: string) => {
+    const tick = (prefilledTicker || search || "").toUpperCase().trim();
+    setCustomTicker(tick);
+    setCustomName("");
+    setCustomPrice("");
+    setCustomDy("6.0");
+    setCustomCategory(tick.endsWith("11") ? "FII" : "AÇÃO");
+    setCustomSector(tick.endsWith("11") ? "Imobiliário" : "Bancos");
+    setIsAddModalOpen(true);
+  };
+
+  // Salvar ativo customizado no radar
+  const handleSaveCustomAsset = (e: React.FormEvent) => {
+    e.preventDefault();
+    const tick = customTicker.toUpperCase().trim();
+    const prc = parseFloat(customPrice);
+    const dy = parseFloat(customDy) || 0;
+
+    if (!tick) {
+      toast.error("Informe o código do ticker (ex: CMIG4, KLBN11).");
+      return;
+    }
+    if (isNaN(prc) || prc <= 0) {
+      toast.error("Informe a cotação aproximada em R$.");
+      return;
+    }
+
+    const created = createDynamicB3Stock({
+      ticker: tick,
+      name: customName || tick,
+      category: customCategory,
+      sector: customSector,
+      current_price: prc,
+      dividend_yield: dy,
+    });
+
+    saveCustomB3Asset(created);
+    setAssets(getB3Assets());
+    setIsAddModalOpen(false);
+    setSearch("");
+    toast.success(`${created.ticker} foi fixado no seu Radar B3 com sucesso!`);
+  };
+
+  // Remover ativo customizado do radar
+  const handleRemoveCustom = (ticker: string) => {
+    removeCustomB3Asset(ticker);
+    setAssets(getB3Assets());
+    toast.info(`${ticker} removido do seu Radar B3.`);
   };
 
   return (
@@ -186,6 +258,13 @@ function B3DividendosPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
+            onClick={() => handleOpenAddCustom()}
+            className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs h-9 gap-1.5 font-semibold"
+          >
+            <PlusCircle className="h-3.5 w-3.5" />
+            Adicionar Ação/FII
+          </Button>
+          <Button
             variant="outline"
             size="sm"
             onClick={handleRefresh}
@@ -193,7 +272,7 @@ function B3DividendosPage() {
             className="border-border/60 hover:bg-muted text-xs h-9 gap-1.5"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-            Atualizar Cotações
+            Atualizar
           </Button>
         </div>
       </div>
@@ -285,64 +364,92 @@ function B3DividendosPage() {
       )}
 
       {/* BARRA DE FILTROS E BUSCA */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            variant={selectedFilter === "ALL" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setSelectedFilter("ALL")}
-            className="text-xs h-8"
-          >
-            Todos ({assets.length})
-          </Button>
-          <Button
-            variant={selectedFilter === "DIVIDENDOS" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setSelectedFilter("DIVIDENDOS")}
-            className="text-xs h-8 gap-1"
-          >
-            <DollarSign className="h-3 w-3" />
-            Vacas Leiteiras (DY ≥ 6%)
-          </Button>
-          <Button
-            variant={selectedFilter === "FIIS" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setSelectedFilter("FIIS")}
-            className="text-xs h-8 gap-1"
-          >
-            <Building2 className="h-3 w-3" />
-            FIIs (Imobiliário)
-          </Button>
-          <Button
-            variant={selectedFilter === "BEST" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setSelectedFilter("BEST")}
-            className="text-xs h-8 gap-1"
-          >
-            <ShieldCheck className="h-3 w-3" />
-            Setores BEST (Barsi)
-          </Button>
-          <Button
-            variant={selectedFilter === "GRAHAM" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setSelectedFilter("GRAHAM")}
-            className="text-xs h-8 gap-1"
-          >
-            <Zap className="h-3 w-3" />
-            Barganhas Graham
-          </Button>
+      <div className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              variant={selectedFilter === "ALL" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSelectedFilter("ALL")}
+              className="text-xs h-8"
+            >
+              Todos ({assets.length})
+            </Button>
+            <Button
+              variant={selectedFilter === "DIVIDENDOS" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSelectedFilter("DIVIDENDOS")}
+              className="text-xs h-8 gap-1"
+            >
+              <DollarSign className="h-3 w-3" />
+              Vacas Leiteiras (DY ≥ 6%)
+            </Button>
+            <Button
+              variant={selectedFilter === "FIIS" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSelectedFilter("FIIS")}
+              className="text-xs h-8 gap-1"
+            >
+              <Building2 className="h-3 w-3" />
+              FIIs (Imobiliário)
+            </Button>
+            <Button
+              variant={selectedFilter === "BEST" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSelectedFilter("BEST")}
+              className="text-xs h-8 gap-1"
+            >
+              <ShieldCheck className="h-3 w-3" />
+              Setores BEST (Barsi)
+            </Button>
+            <Button
+              variant={selectedFilter === "GRAHAM" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSelectedFilter("GRAHAM")}
+              className="text-xs h-8 gap-1"
+            >
+              <Zap className="h-3 w-3" />
+              Barganhas Graham
+            </Button>
+          </div>
+
+          <div className="relative w-full sm:w-80">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <input
+              type="text"
+              placeholder="Buscar ticker (ex: CMIG4, KLBN11, PRIO3...)"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full rounded-lg border border-border bg-card pl-9 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
+            />
+          </div>
         </div>
 
-        <div className="relative w-full sm:w-64">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Buscar por Ticker (BBAS3, MXRF11...)"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-lg border border-border bg-card pl-9 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-          />
-        </div>
+        {/* BANNER SE NÃO ENCONTRAR NA BUSCA */}
+        {hasNoResults && (
+          <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
+                <Search className="h-4 w-4" />
+              </span>
+              <div>
+                <div className="text-xs font-bold text-foreground">
+                  Nenhum resultado para "{search.toUpperCase()}".
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  Deseja adicionar <strong>{search.toUpperCase()}</strong> ao seu catálogo da B3 e calcular os múltiplos agora?
+                </div>
+              </div>
+            </div>
+            <Button
+              onClick={() => handleOpenAddCustom(search)}
+              className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs h-9 px-4 shrink-0 gap-1.5"
+            >
+              <PlusCircle className="h-3.5 w-3.5" />
+              Cadastrar {search.toUpperCase()} no Radar
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* TABELA DE ATIVOS INSTITUCIONAL B3 */}
@@ -384,6 +491,11 @@ function B3DividendosPage() {
                               BEST
                             </span>
                           )}
+                          {asset.is_custom && (
+                            <span className="rounded bg-amber-500/10 px-1 py-0.2 text-[9px] font-bold text-amber-400 border border-amber-500/20" title="Ativo adicionado por você">
+                              MEU ATIVO
+                            </span>
+                          )}
                         </span>
                         <span className="text-[11px] text-muted-foreground truncate max-w-[140px]">
                           {asset.name}
@@ -398,13 +510,15 @@ function B3DividendosPage() {
 
                   <td className="py-3 px-4 text-right font-mono font-bold text-foreground">
                     R$ {asset.current_price.toFixed(2)}
-                    <span
-                      className={`block text-[10px] font-normal ${
-                        asset.change_24h >= 0 ? "text-emerald-400" : "text-rose-400"
-                      }`}
-                    >
-                      {asset.change_24h >= 0 ? `+${asset.change_24h}%` : `${asset.change_24h}%`}
-                    </span>
+                    {asset.change_24h !== 0 && (
+                      <span
+                        className={`block text-[10px] font-normal ${
+                          asset.change_24h >= 0 ? "text-emerald-400" : "text-rose-400"
+                        }`}
+                      >
+                        {asset.change_24h >= 0 ? `+${asset.change_24h}%` : `${asset.change_24h}%`}
+                      </span>
+                    )}
                   </td>
 
                   <td className="py-3 px-4 text-right font-mono font-bold text-emerald-400">
@@ -477,13 +591,24 @@ function B3DividendosPage() {
                   </td>
 
                   <td className="py-3 px-4 text-right">
-                    <Button
-                      size="sm"
-                      onClick={() => handleOpenDossier(asset)}
-                      className="h-8 text-xs bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 gap-1"
-                    >
-                      Analisar & Comprar
-                    </Button>
+                    <div className="flex items-center justify-end gap-1">
+                      <Button
+                        size="sm"
+                        onClick={() => handleOpenDossier(asset)}
+                        className="h-8 text-xs bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 gap-1"
+                      >
+                        Dossiê & Comprar
+                      </Button>
+                      {asset.is_custom && (
+                        <button
+                          onClick={() => handleRemoveCustom(asset.ticker)}
+                          title="Remover do meu Radar"
+                          className="p-1.5 text-muted-foreground hover:text-rose-400 hover:bg-rose-500/10 rounded transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );
@@ -491,6 +616,141 @@ function B3DividendosPage() {
           </tbody>
         </table>
       </div>
+
+      {/* MODAL PARA CADASTRAR AÇÃO/FII QUE NÃO ESTAVA NO CATÁLOGO */}
+      {isAddModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
+          <div className="relative w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl">
+            <button
+              onClick={() => setIsAddModalOpen(false)}
+              className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <div className="flex items-center gap-3 border-b border-border/40 pb-4">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                <BookmarkCheck className="h-5 w-5" />
+              </span>
+              <div>
+                <h3 className="text-lg font-bold text-foreground">Fixar Ativo no Radar B3</h3>
+                <p className="text-xs text-muted-foreground">
+                  Cadastre o ticker que você comprou no Nubank ou deseja monitorar
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveCustomAsset} className="mt-4 space-y-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] text-muted-foreground font-medium block mb-1">
+                    Código do Ticker
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: CMIG4, KLBN11"
+                    value={customTicker}
+                    onChange={(e) => setCustomTicker(e.target.value.toUpperCase())}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono font-bold text-foreground uppercase focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] text-muted-foreground font-medium block mb-1">
+                    Tipo do Ativo
+                  </label>
+                  <select
+                    value={customCategory}
+                    onChange={(e) => setCustomCategory(e.target.value as B3Category)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="AÇÃO">Ação (B3)</option>
+                    <option value="FII">FII (Fundo Imobiliário)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] text-muted-foreground font-medium block mb-1">
+                  Nome da Empresa / Fundo
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: Cemig Distribuição ou Klabin S.A."
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] text-muted-foreground font-medium block mb-1">
+                    Preço Atual de Tela (R$)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    required
+                    placeholder="Ex: 10.45"
+                    value={customPrice}
+                    onChange={(e) => setCustomPrice(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] text-muted-foreground font-medium block mb-1">
+                    Dividend Yield Anual (DY %)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="Ex: 7.5"
+                    value={customDy}
+                    onChange={(e) => setCustomDy(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono font-bold text-emerald-400 focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] text-muted-foreground font-medium block mb-1">
+                  Setor Econômico
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: Energia Elétrica, Papel & Celulose, Bancos..."
+                  value={customSector}
+                  onChange={(e) => setCustomSector(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsAddModalOpen(false)}
+                  className="text-xs"
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs gap-1.5"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Salvar no Radar B3
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* MODAL DE DOSSIÊ FUNDAMENTALISTA & REGISTRO DE COMPRA */}
       {selectedAsset && (
