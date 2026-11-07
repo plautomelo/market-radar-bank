@@ -36,6 +36,7 @@ export interface B3Stock {
 }
 
 // 1. Preço Justo de Benjamin Graham: raiz(22.5 * LPA * VPA)
+// Nota: Aplicável a Ações. Para FIIs, o método padrão de mercado é o P/VP e o Preço Teto Bazin.
 export function calculateGrahamPrice(lpa: number, vpa: number): number {
   if (lpa <= 0 || vpa <= 0) return 0;
   return Number(Math.sqrt(22.5 * lpa * vpa).toFixed(2));
@@ -47,7 +48,7 @@ export function calculateBazinPrice(dividend12m: number): number {
   return Number((dividend12m / 0.06).toFixed(2));
 }
 
-// 3. Algoritmo Quantitativo de Avaliação Institucional B3 (0 a 100 com Prós, Contras e Veredito)
+// 3. Algoritmo Quantitativo de Avaliação Institucional B3 (Ações e FIIs com Prós, Contras e Veredito)
 export function calculateB3Score(input: {
   category: B3Category;
   sector: string;
@@ -79,11 +80,12 @@ export function calculateB3Score(input: {
   const cons: string[] = [];
   let score = 0;
 
-  const graham = calculateGrahamPrice(input.lpa, input.vpa);
+  const isFII = input.category === "FII";
+  const graham = isFII ? 0 : calculateGrahamPrice(input.lpa, input.vpa);
   const bazin = calculateBazinPrice(input.dividend_12m);
 
   const grahamUpside =
-    input.current_price > 0 && graham > 0
+    !isFII && input.current_price > 0 && graham > 0
       ? Number((((graham - input.current_price) / input.current_price) * 100).toFixed(1))
       : 0;
 
@@ -104,6 +106,95 @@ export function calculateB3Score(input: {
   ];
   const isBest = BEST_SECTORS.some((s) => input.sector.toLowerCase().includes(s.toLowerCase()));
 
+  // ==========================================
+  // LÓGICA ESPECÍFICA PARA FUNDOS IMOBILIÁRIOS (FIIS)
+  // ==========================================
+  if (isFII) {
+    // 1. DIVIDENDOS E RENDA PASSIVA MENSAL (0 a 40 pontos)
+    if (input.dividend_yield >= 11.5) {
+      score += 40;
+      pros.push(`Dividend Yield extraordinário (${input.dividend_yield.toFixed(1)}% a.a.): remuneração mensal isenta de Imposto de Renda que supera a Selic.`);
+    } else if (input.dividend_yield >= 9.0) {
+      score += 32;
+      pros.push(`Excelente fluxo de rendimentos (${input.dividend_yield.toFixed(1)}% a.a.), rentabilidade líquida consistente.`);
+    } else if (input.dividend_yield >= 6.0) {
+      score += 22;
+      pros.push(`Rendimento atende com folga ao piso de 6% do Método Bazin para proventos recorrentes.`);
+    } else {
+      score += 10;
+      cons.push(`Dividend Yield moderado/baixo para FII (${input.dividend_yield.toFixed(1)}% a.a.), pagando abaixo da média dos fundos pares.`);
+    }
+
+    // 2. PREÇO SOBRE VALOR PATRIMONIAL (P/VP) (0 a 35 pontos)
+    if (input.pvp >= 0.85 && input.pvp <= 1.03) {
+      score += 35;
+      pros.push(`P/VP justo e equilibrado (${input.pvp.toFixed(2)}x): cotação fiel ao valor real de mercado dos imóveis/títulos da carteira.`);
+    } else if (input.pvp < 0.85) {
+      score += 30;
+      pros.push(`Fundo negociando com forte desconto patrimonial (P/VP ${input.pvp.toFixed(2)}x, cerca de ${((1 - input.pvp) * 100).toFixed(0)}% abaixo do valor patrimonial).`);
+    } else if (input.pvp <= 1.10) {
+      score += 20;
+      cons.push(`Cotação com leve ágio sobre o patrimônio líquido (P/VP ${input.pvp.toFixed(2)}x).`);
+    } else {
+      score += 8;
+      cons.push(`Ágio excessivo sobre patrimônio (P/VP ${input.pvp.toFixed(2)}x): investidor está pagando caro além do valor físico dos imóveis.`);
+    }
+
+    // 3. PREÇO TETO BAZIN & MARGEM (0 a 15 pontos)
+    if (bazin > 0 && input.current_price <= bazin) {
+      score += 15;
+      pros.push(`Negocia abaixo do Preço Teto Bazin (R$ ${bazin.toFixed(2)}), com margem de segurança de +${bazinUpside}% para proventos.`);
+    } else if (bazin > 0) {
+      cons.push(`Cotação acima do Preço Teto Bazin (R$ ${bazin.toFixed(2)}): retorno de dividendos menor do que o desejável.`);
+    }
+
+    // 4. SETOR E LIQUIDEZ (0 a 10 pontos)
+    score += 10;
+    if (input.sector.toLowerCase().includes("papel") || input.sector.toLowerCase().includes("cri")) {
+      pros.push(`Carteira concentrada em títulos de crédito imobiliário (CRIs), com correlação direta a CDI/IPCA.`);
+      cons.push(`Risco de crédito atrelado aos emissores dos CRIs e à oscilação da inflação/juros.`);
+    } else if (input.sector.toLowerCase().includes("shopping") || input.sector.toLowerCase().includes("galp")) {
+      pros.push(`Ativos reais de tijolo com contratos de locação atípicos e proteção contra a inflação.`);
+      cons.push(`Exposição ao risco de vacância física/financeira e custos operacionais de condomínio.`);
+    }
+
+    score = Math.min(100, Math.max(0, Math.round(score)));
+
+    let signal: "FORTE COMPRA" | "COMPRA MODERADA" | "NEUTRO" | "ALTO RISCO" = "NEUTRO";
+    let verdict = "";
+
+    if (score >= 80) {
+      signal = "FORTE COMPRA";
+      verdict = `Fundo Imobiliário em excelente ponto de entrada. Entrega proventos mensais isentos elevados (DY ${input.dividend_yield.toFixed(1)}%), cotação alinhada ao patrimônio líquido (P/VP ${input.pvp.toFixed(2)}x) e margem atrativa perante o Preço Teto Bazin.`;
+    } else if (score >= 65) {
+      signal = "COMPRA MODERADA";
+      verdict = `Bom Fundo Imobiliário para geração de renda, negociando próximo ao valor justo. Recomendado para aportes graduais e reinvestimento de rendimentos.`;
+    } else if (score < 45) {
+      signal = "ALTO RISCO";
+      verdict = `Alerta de Preço em FII: O fundo está negociando com ágio elevado ou entregando dividendos comprimidos perante a taxa de juros básica da economia.`;
+    } else {
+      signal = "NEUTRO";
+      verdict = `FII em patamar neutro de valor. Avalie o perfil de risco da carteira antes de alocar fatias relevantes do patrimônio.`;
+    }
+
+    return {
+      score,
+      signal,
+      rationale: [...pros, ...cons],
+      pros,
+      cons,
+      verdict,
+      graham_price: 0, // FII não usa Graham
+      bazin_price: bazin,
+      graham_upside: 0,
+      bazin_upside: bazinUpside,
+      is_best_sector: true,
+    };
+  }
+
+  // ==========================================
+  // LÓGICA INSTITUCIONAL PARA AÇÕES DA B3
+  // ==========================================
   // --- PILAR 1: DIVIDENDOS & PROVENTOS (0 a 30 pontos) ---
   if (input.dividend_yield >= 10) {
     score += 30;
@@ -149,69 +240,50 @@ export function calculateB3Score(input: {
   }
 
   // --- PILAR 3: RENTABILIDADE & RETORNO PATRIMONIAL (0 a 25 pontos) ---
-  if (input.category === "FII") {
-    if (input.pvp >= 0.85 && input.pvp <= 1.05) {
-      score += 25;
-      pros.push(`P/VP equilibrado (${input.pvp.toFixed(2)}x), próximo ao valor real dos imóveis da carteira.`);
-    } else if (input.pvp < 0.85) {
-      score += 20;
-      pros.push(`Fundo Imobiliário com forte desconto patrimonial (P/VP ${input.pvp.toFixed(2)}x).`);
-    } else {
-      cons.push(`Negociando com ágio sobre o valor patrimonial dos ativos (P/VP ${input.pvp.toFixed(2)}x).`);
-    }
+  if (input.roe >= 20) {
+    score += 15;
+    pros.push(`Rentabilidade sobre o Patrimônio excepcional (ROE ${input.roe.toFixed(1)}%), excelente geração de valor.`);
+  } else if (input.roe >= 14) {
+    score += 10;
+    pros.push(`ROE saudável e consistente (${input.roe.toFixed(1)}%).`);
+  } else if (input.roe > 0) {
+    score += 5;
+    cons.push(`ROE modesto (${input.roe.toFixed(1)}%), gerando retorno próximo ao custo de capital.`);
   } else {
-    // Avaliação de ROE
-    if (input.roe >= 20) {
-      score += 15;
-      pros.push(`Rentabilidade sobre o Patrimônio excepcional (ROE ${input.roe.toFixed(1)}%), excelente geração de valor.`);
-    } else if (input.roe >= 14) {
-      score += 10;
-      pros.push(`ROE saudável e consistente (${input.roe.toFixed(1)}%).`);
-    } else if (input.roe > 0) {
-      score += 5;
-      cons.push(`ROE modesto (${input.roe.toFixed(1)}%), gerando retorno próximo ao custo de capital.`);
-    } else {
-      cons.push(`ROE negativo: consumo de patrimônio líquido.`);
-    }
+    cons.push(`ROE negativo: consumo de patrimônio líquido.`);
+  }
 
-    // Avaliação de Margem Líquida
-    if (input.margem_liquida >= 20) {
-      score += 10;
-      pros.push(`Margem líquida de alta rentabilidade (${input.margem_liquida.toFixed(1)}%).`);
-    } else if (input.margem_liquida >= 10) {
-      score += 6;
-      pros.push(`Margem líquida saudável (${input.margem_liquida.toFixed(1)}%).`);
-    } else {
-      cons.push(`Margem líquida apertada (${input.margem_liquida.toFixed(1)}%), vulnerável a aumento de custos.`);
-    }
+  if (input.margem_liquida >= 20) {
+    score += 10;
+    pros.push(`Margem líquida de alta rentabilidade (${input.margem_liquida.toFixed(1)}%).`);
+  } else if (input.margem_liquida >= 10) {
+    score += 6;
+    pros.push(`Margem líquida saudável (${input.margem_liquida.toFixed(1)}%).`);
+  } else {
+    cons.push(`Margem líquida apertada (${input.margem_liquida.toFixed(1)}%), vulnerável a aumento de custos.`);
+  }
 
-    // Avaliação de P/VP
-    if (input.pvp > 2.0) {
-      cons.push(`Ágio patrimonial elevado (P/VP ${input.pvp.toFixed(2)}x): o mercado está cobrando mais que o dobro do patrimônio líquido da empresa.`);
-    }
+  if (input.pvp > 2.0) {
+    cons.push(`Ágio patrimonial elevado (P/VP ${input.pvp.toFixed(2)}x): o mercado está cobrando mais que o dobro do patrimônio líquido da empresa.`);
   }
 
   // --- PILAR 4: SAÚDE FINANCEIRA & RISCO DE DÍVIDA (0 a 20 pontos) ---
-  if (input.category === "FII") {
+  if (input.divida_liquida_ebitda <= 1.5 && input.divida_liquida_ebitda >= 0) {
     score += 15;
-  } else {
-    if (input.divida_liquida_ebitda <= 1.5 && input.divida_liquida_ebitda >= 0) {
-      score += 15;
-      pros.push(`Endividamento baixo e seguro (Dívida/EBITDA de ${input.divida_liquida_ebitda.toFixed(1)}x), proteção em cenários de juros altos.`);
-    } else if (input.divida_liquida_ebitda <= 2.5) {
-      score += 10;
-      pros.push(`Alavancagem moderada dentro dos limites de prudência.`);
-    } else if (input.divida_liquida_ebitda > 3.5) {
-      score = Math.max(0, score - 15);
-      cons.push(`Alerta de Alavancagem: Dívida líquida muito elevada (${input.divida_liquida_ebitda.toFixed(1)}x EBITDA), gerando despesas financeiras pesadas.`);
-    }
+    pros.push(`Endividamento baixo e seguro (Dívida/EBITDA de ${input.divida_liquida_ebitda.toFixed(1)}x), proteção em cenários de juros altos.`);
+  } else if (input.divida_liquida_ebitda <= 2.5) {
+    score += 10;
+    pros.push(`Alavancagem moderada dentro dos limites de prudência.`);
+  } else if (input.divida_liquida_ebitda > 3.5) {
+    score = Math.max(0, score - 15);
+    cons.push(`Alerta de Alavancagem: Dívida líquida muito elevada (${input.divida_liquida_ebitda.toFixed(1)}x EBITDA), gerando despesas financeiras pesadas.`);
+  }
 
-    if (input.liquidez_corrente >= 1.3) {
-      score += 5;
-      pros.push(`Liquidez corrente segura (${input.liquidez_corrente.toFixed(2)}x), folga para cumprir compromissos de curto prazo.`);
-    } else {
-      cons.push(`Liquidez de curto prazo justa (${input.liquidez_corrente.toFixed(2)}x).`);
-    }
+  if (input.liquidez_corrente >= 1.3) {
+    score += 5;
+    pros.push(`Liquidez corrente segura (${input.liquidez_corrente.toFixed(2)}x), folga para cumprir compromissos de curto prazo.`);
+  } else {
+    cons.push(`Liquidez de curto prazo justa (${input.liquidez_corrente.toFixed(2)}x).`);
   }
 
   // --- SETOR PERENE BEST ---
@@ -280,7 +352,7 @@ export const INITIAL_B3_ASSETS: Omit<B3Stock, "score" | "signal" | "rationale" |
   { ticker: "BTLG11", name: "BTG Pactual Logística FII", sector: "Imobiliário / Galpões Logísticos", category: "FII", current_price: 101.50, change_24h: 0.20, dividend_yield: 9.3, dividend_12m: 9.43, pl: 10.5, pvp: 0.99, roe: 9.6, margem_liquida: 81.0, divida_liquida_ebitda: 0, liquidez_corrente: 1.6, lpa: 9.66, vpa: 102.52 },
 ];
 
-// 2. UNIVERSO TOTAL DA BOLSA B3 PARA A LUPA DE BUSCA (QUALQUER ATIVO DO NUBANK / B3)
+// 2. UNIVERSO TOTAL DA BOLSA B3 PARA A LUPA DE BUSCA
 export const B3_UNIVERSE_DIRECTORY: Omit<B3Stock, "score" | "signal" | "rationale" | "pros" | "cons" | "verdict" | "graham_price" | "bazin_price" | "graham_upside" | "bazin_upside" | "is_best_sector">[] = [
   ...INITIAL_B3_ASSETS,
 
@@ -382,15 +454,61 @@ export function searchUniverseB3(query: string): B3Stock[] {
 export function getCustomB3Assets(): B3Stock[] {
   try {
     const raw = localStorage.getItem("user_custom_b3_assets");
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed: B3Stock[] = JSON.parse(raw);
+      // Recalcula SEMPRE para garantir que não haja campos vazios por cache antigo
+      return parsed.map((item) => {
+        const calc = calculateB3Score({
+          category: item.category,
+          sector: item.sector,
+          current_price: item.current_price,
+          dividend_yield: item.dividend_yield,
+          dividend_12m: item.dividend_12m,
+          pl: item.pl,
+          pvp: item.pvp,
+          roe: item.roe,
+          margem_liquida: item.margem_liquida,
+          divida_liquida_ebitda: item.divida_liquida_ebitda,
+          liquidez_corrente: item.liquidez_corrente,
+          lpa: item.lpa,
+          vpa: item.vpa,
+        });
+        return {
+          ...item,
+          ...calc,
+        };
+      });
+    }
   } catch {}
   return [];
 }
 
 export function saveCustomB3Asset(asset: B3Stock): void {
   try {
+    const calc = calculateB3Score({
+      category: asset.category,
+      sector: asset.sector,
+      current_price: asset.current_price,
+      dividend_yield: asset.dividend_yield,
+      dividend_12m: asset.dividend_12m,
+      pl: asset.pl,
+      pvp: asset.pvp,
+      roe: asset.roe,
+      margem_liquida: asset.margem_liquida,
+      divida_liquida_ebitda: asset.divida_liquida_ebitda,
+      liquidez_corrente: asset.liquidez_corrente,
+      lpa: asset.lpa,
+      vpa: asset.vpa,
+    });
+
+    const fullAsset: B3Stock = {
+      ...asset,
+      ...calc,
+      is_custom: true,
+    };
+
     const current = getCustomB3Assets().filter((a) => a.ticker.toUpperCase() !== asset.ticker.toUpperCase());
-    const updated = [{ ...asset, is_custom: true }, ...current];
+    const updated = [fullAsset, ...current];
     localStorage.setItem("user_custom_b3_assets", JSON.stringify(updated));
     syncCustomB3WithCloud(updated);
   } catch {}
@@ -411,7 +529,7 @@ export async function syncCustomB3WithCloud(items?: B3Stock[]): Promise<B3Stock[
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return local;
 
-    const cloudItems: B3Stock[] = user.user_metadata?.["custom_b3_assets"] || [];
+    const cloudItems: B3Stock[] = user.user_metadata?.custom_b3_assets || [];
 
     if (items) {
       await supabase.auth.updateUser({
