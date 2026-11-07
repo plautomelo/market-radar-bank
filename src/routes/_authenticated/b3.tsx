@@ -201,7 +201,6 @@ function B3DividendosPage() {
         buyPriceUsd: prc / rate, // Normalizado para cálculo contábil multi-moeda
         buyCurrency: "BRL",
         boughtAt: buyDate,
-        boughtAt: buyDate,
       };
 
       const updated = [newPos, ...currentList];
