@@ -1,3 +1,4 @@
+import { normalizeBuyPriceUsd } from "@/lib/portfolio-math";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
