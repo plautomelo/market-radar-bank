@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
+import { toast } from "sonner";
 import {
   Settings,
   Sliders,
@@ -11,10 +12,12 @@ import {
   AlertTriangle,
   RotateCcw,
   Sparkles,
+  Cloud,
+  RefreshCw,
 } from "lucide-react";
 import { HelpTooltip } from "@/components/HelpTooltip";
 import { Button } from "@/components/ui/button";
-import { useIsAdmin } from "@/lib/data";
+import { useIsAdmin, syncPortfolioWithCloud } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   component: ConfiguracoesPage,
@@ -108,6 +111,19 @@ function ConfiguracoesPage() {
     if (confirm("Tem certeza que deseja apagar todas as compras registradas na sua carteira? Essa ação não pode ser desfeita.")) {
       localStorage.removeItem("crypto_radar_portfolio_v1");
       alert("Carteira zerada com sucesso!");
+    }
+  };
+
+  const [syncing, setSyncing] = useState(false);
+  const handleSyncCloud = async () => {
+    setSyncing(true);
+    try {
+      const items = await syncPortfolioWithCloud();
+      toast.success(`Sincronização concluída! ${items.length} ativos sincronizados com a nuvem.`);
+    } catch {
+      toast.error("Erro ao sincronizar com a nuvem.");
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -300,6 +316,16 @@ function ConfiguracoesPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <Button
+            onClick={handleSyncCloud}
+            disabled={syncing}
+            variant="outline"
+            className="text-xs border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 gap-2 font-semibold"
+          >
+            <Cloud className="h-3.5 w-3.5" />
+            {syncing ? "Sincronizando..." : "Sincronizar Nuvem (Desktop ↔ Celular)"}
+          </Button>
+
           <Button
             onClick={handleExportPortfolio}
             variant="outline"
