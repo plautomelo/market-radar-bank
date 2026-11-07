@@ -1,5 +1,6 @@
 // Motor Analítico Institucional B3 - Longevitys Bank
 // Métodos: Graham, Bazin, Barsi (BEST), Buffett & Greenblatt
+import { supabase } from "@/integrations/supabase/client";
 
 export type B3Category = "AÇÃO" | "FII";
 
@@ -28,6 +29,7 @@ export interface B3Stock {
   signal: "FORTE COMPRA" | "COMPRA MODERADA" | "NEUTRO" | "ALTO RISCO";
   rationale: string[];
   is_best_sector: boolean; // Setor Perene (Bancos, Energia, Saneamento, Seguros, Telecom)
+  is_custom?: boolean;     // Ativo adicionado pelo usuário
 }
 
 // 1. Preço Justo de Benjamin Graham: raiz(22.5 * LPA * VPA)
@@ -103,7 +105,7 @@ export function calculateB3Score(input: {
     rationale.push(`Excelente remuneração em dividendos (${input.dividend_yield.toFixed(1)}% a.a.)`);
   } else if (input.dividend_yield >= 6.0) {
     score += 20;
-    rationale.push(`Atende ao critério de corte de 6% do Método Barsi`);
+    rationale.push(`Atende ao critério de corte de 6% do Método Décio Bazin`);
   } else if (input.dividend_yield >= 4.0) {
     score += 10;
     rationale.push(`Dividend Yield moderado (${input.dividend_yield.toFixed(1)}% a.a.)`);
@@ -127,7 +129,6 @@ export function calculateB3Score(input: {
 
   // PILAR 3: RENTABILIDADE & ROE (0 a 25 pontos)
   if (input.category === "FII") {
-    // Para FIIs, avalia-se P/VP justo e consistência de aluguel
     if (input.pvp >= 0.85 && input.pvp <= 1.05) {
       score += 25;
       rationale.push(`P/VP equilibrado para FII (${input.pvp.toFixed(2)}x) sem ágio excessivo`);
@@ -160,7 +161,7 @@ export function calculateB3Score(input: {
 
   // PILAR 4: SAÚDE FINANCEIRA & RISCO DE DÍVIDA (0 a 20 pontos)
   if (input.category === "FII") {
-    score += 15; // FIIs não têm alavancagem corporativa direta
+    score += 15;
   } else {
     if (input.divida_liquida_ebitda <= 1.5 && input.divida_liquida_ebitda >= 0) {
       score += 15;
@@ -203,9 +204,9 @@ export function calculateB3Score(input: {
   };
 }
 
-// 20 Ativos Consagrados e Líderes da B3 com Métricas Oficiais Auditadas
+// CATÁLOGO ABRANGENTE DA B3 COM OS ATIVOS MAIS NEGOCIADOS NO BRASIL E NO NUBANK
 export const DEFAULT_B3_ASSETS_DATA: Omit<B3Stock, "score" | "signal" | "rationale" | "graham_price" | "bazin_price" | "graham_upside" | "bazin_upside" | "is_best_sector">[] = [
-  // BANCOS
+  // --- BANCOS E FINANCEIRO ---
   {
     ticker: "BBAS3",
     name: "Banco do Brasil",
@@ -243,6 +244,24 @@ export const DEFAULT_B3_ASSETS_DATA: Omit<B3Stock, "score" | "signal" | "rationa
     vpa: 21.72,
   },
   {
+    ticker: "ITSA4",
+    name: "Itaúsa PN",
+    sector: "Financeiro / Holdings",
+    category: "AÇÃO",
+    current_price: 10.45,
+    change_24h: 0.38,
+    dividend_yield: 8.9,
+    dividend_12m: 0.93,
+    pl: 6.8,
+    pvp: 1.15,
+    roe: 18.2,
+    margem_liquida: 95.0,
+    divida_liquida_ebitda: 0.2,
+    liquidez_corrente: 1.5,
+    lpa: 1.54,
+    vpa: 9.08,
+  },
+  {
     ticker: "BBDC4",
     name: "Banco Bradesco PN",
     sector: "Financeiro / Bancos",
@@ -278,8 +297,80 @@ export const DEFAULT_B3_ASSETS_DATA: Omit<B3Stock, "score" | "signal" | "rationa
     lpa: 3.17,
     vpa: 24.49,
   },
+  {
+    ticker: "BPAC11",
+    name: "BTG Pactual Unit",
+    sector: "Financeiro / Bancos",
+    category: "AÇÃO",
+    current_price: 36.80,
+    change_24h: 0.85,
+    dividend_yield: 5.4,
+    dividend_12m: 1.98,
+    pl: 11.8,
+    pvp: 2.35,
+    roe: 22.5,
+    margem_liquida: 45.0,
+    divida_liquida_ebitda: 0,
+    liquidez_corrente: 1.4,
+    lpa: 3.12,
+    vpa: 15.65,
+  },
+  {
+    ticker: "B3SA3",
+    name: "B3 S.A. Brasil Bolsa Balcão",
+    sector: "Financeiro / Mercados",
+    category: "AÇÃO",
+    current_price: 11.20,
+    change_24h: -0.18,
+    dividend_yield: 6.5,
+    dividend_12m: 0.73,
+    pl: 14.2,
+    pvp: 3.10,
+    roe: 21.0,
+    margem_liquida: 42.0,
+    divida_liquida_ebitda: 0.8,
+    liquidez_corrente: 1.6,
+    lpa: 0.79,
+    vpa: 3.61,
+  },
+  {
+    ticker: "CXSE3",
+    name: "Caixa Seguridade",
+    sector: "Seguros",
+    category: "AÇÃO",
+    current_price: 15.10,
+    change_24h: 0.65,
+    dividend_yield: 8.9,
+    dividend_12m: 1.34,
+    pl: 11.2,
+    pvp: 3.42,
+    roe: 48.2,
+    margem_liquida: 72.4,
+    divida_liquida_ebitda: 0,
+    liquidez_corrente: 2.4,
+    lpa: 1.35,
+    vpa: 4.41,
+  },
+  {
+    ticker: "BBSE3",
+    name: "BB Seguridade",
+    sector: "Seguros",
+    category: "AÇÃO",
+    current_price: 36.40,
+    change_24h: -0.10,
+    dividend_yield: 9.8,
+    dividend_12m: 3.56,
+    pl: 8.8,
+    pvp: 6.12,
+    roe: 74.5,
+    margem_liquida: 68.2,
+    divida_liquida_ebitda: 0,
+    liquidez_corrente: 1.9,
+    lpa: 4.13,
+    vpa: 5.94,
+  },
 
-  // ENERGIA ELÉTRICA
+  // --- ENERGIA ELÉTRICA ---
   {
     ticker: "TAEE11",
     name: "Transmissora Aliança (Taesa)",
@@ -352,158 +443,374 @@ export const DEFAULT_B3_ASSETS_DATA: Omit<B3Stock, "score" | "signal" | "rationa
     lpa: 3.68,
     vpa: 25.91,
   },
-
-  // SEGUROS
   {
-    ticker: "CXSE3",
-    name: "Caixa Seguridade",
-    sector: "Seguros",
+    ticker: "CMIG4",
+    name: "Cemig PN",
+    sector: "Energia Elétrica",
     category: "AÇÃO",
-    current_price: 15.10,
-    change_24h: 0.65,
-    dividend_yield: 8.9,
-    dividend_12m: 1.34,
-    pl: 11.2,
-    pvp: 3.42,
-    roe: 48.2,
-    margem_liquida: 72.4,
-    divida_liquida_ebitda: 0,
-    liquidez_corrente: 2.4,
-    lpa: 1.35,
-    vpa: 4.41,
+    current_price: 10.40,
+    change_24h: 0.48,
+    dividend_yield: 11.2,
+    dividend_12m: 1.16,
+    pl: 5.6,
+    pvp: 1.05,
+    roe: 19.8,
+    margem_liquida: 16.2,
+    divida_liquida_ebitda: 1.3,
+    liquidez_corrente: 1.35,
+    lpa: 1.85,
+    vpa: 9.90,
   },
   {
-    ticker: "BBSE3",
-    name: "BB Seguridade",
-    sector: "Seguros",
+    ticker: "ALUP11",
+    name: "Alupar Investimento Unit",
+    sector: "Energia Elétrica",
     category: "AÇÃO",
-    current_price: 36.40,
-    change_24h: -0.10,
-    dividend_yield: 9.8,
-    dividend_12m: 3.56,
-    pl: 8.8,
-    pvp: 6.12,
-    roe: 74.5,
-    margem_liquida: 68.2,
-    divida_liquida_ebitda: 0,
-    liquidez_corrente: 1.9,
-    lpa: 4.13,
-    vpa: 5.94,
+    current_price: 31.20,
+    change_24h: 0.32,
+    dividend_yield: 7.4,
+    dividend_12m: 2.31,
+    pl: 8.5,
+    pvp: 1.25,
+    roe: 14.8,
+    margem_liquida: 25.0,
+    divida_liquida_ebitda: 2.9,
+    liquidez_corrente: 2.0,
+    lpa: 3.67,
+    vpa: 24.96,
+  },
+  {
+    ticker: "EQTL3",
+    name: "Equatorial Energia",
+    sector: "Energia Elétrica",
+    category: "AÇÃO",
+    current_price: 32.50,
+    change_24h: -0.15,
+    dividend_yield: 4.8,
+    dividend_12m: 1.56,
+    pl: 12.4,
+    pvp: 1.75,
+    roe: 16.0,
+    margem_liquida: 12.0,
+    divida_liquida_ebitda: 3.2,
+    liquidez_corrente: 1.4,
+    lpa: 2.62,
+    vpa: 18.57,
+  },
+  {
+    ticker: "ELET3",
+    name: "Eletrobras ON",
+    sector: "Energia Elétrica",
+    category: "AÇÃO",
+    current_price: 39.80,
+    change_24h: 0.60,
+    dividend_yield: 5.2,
+    dividend_12m: 2.07,
+    pl: 13.5,
+    pvp: 0.82,
+    roe: 6.8,
+    margem_liquida: 14.5,
+    divida_liquida_ebitda: 2.1,
+    liquidez_corrente: 1.5,
+    lpa: 2.95,
+    vpa: 48.53,
   },
 
-  // SANEAMENTO & TELECOM
+  // --- SANEAMENTO E TELECOM ---
   {
     ticker: "SAPR11",
     name: "Sanepar Unit",
     sector: "Saneamento",
     category: "AÇÃO",
     current_price: 29.10,
-    change_24h: 0.35,
+    change_24h: 0.40,
     dividend_yield: 7.8,
     dividend_12m: 2.27,
-    pl: 5.4,
-    pvp: 0.81,
-    roe: 16.5,
-    margem_liquida: 24.2,
+    pl: 5.8,
+    pvp: 0.85,
+    roe: 16.4,
+    margem_liquida: 24.6,
     divida_liquida_ebitda: 1.6,
-    liquidez_corrente: 1.55,
-    lpa: 5.38,
-    vpa: 35.92,
+    liquidez_corrente: 1.6,
+    lpa: 5.01,
+    vpa: 34.23,
+  },
+  {
+    ticker: "SBSP3",
+    name: "Sabesp",
+    sector: "Saneamento",
+    category: "AÇÃO",
+    current_price: 92.40,
+    change_24h: 1.25,
+    dividend_yield: 4.2,
+    dividend_12m: 3.88,
+    pl: 14.5,
+    pvp: 1.85,
+    roe: 13.8,
+    margem_liquida: 21.0,
+    divida_liquida_ebitda: 1.8,
+    liquidez_corrente: 1.5,
+    lpa: 6.37,
+    vpa: 49.94,
+  },
+  {
+    ticker: "CSMG3",
+    name: "Copasa Minas Gerais",
+    sector: "Saneamento",
+    category: "AÇÃO",
+    current_price: 21.50,
+    change_24h: 0.25,
+    dividend_yield: 9.6,
+    dividend_12m: 2.06,
+    pl: 6.2,
+    pvp: 0.95,
+    roe: 15.8,
+    margem_liquida: 18.5,
+    divida_liquida_ebitda: 1.4,
+    liquidez_corrente: 1.4,
+    lpa: 3.47,
+    vpa: 22.63,
   },
   {
     ticker: "VIVT3",
     name: "Telefônica Brasil (Vivo)",
     sector: "Telecomunicações",
     category: "AÇÃO",
-    current_price: 52.80,
-    change_24h: 0.40,
+    current_price: 53.80,
+    change_24h: 0.18,
     dividend_yield: 7.4,
-    dividend_12m: 3.90,
-    pl: 14.8,
-    pvp: 1.18,
-    roe: 8.4,
-    margem_liquida: 9.8,
-    divida_liquida_ebitda: 0.4,
+    dividend_12m: 3.98,
+    pl: 15.8,
+    pvp: 1.25,
+    roe: 8.6,
+    margem_liquida: 10.4,
+    divida_liquida_ebitda: 0.6,
     liquidez_corrente: 1.1,
-    lpa: 3.56,
-    vpa: 44.74,
+    lpa: 3.40,
+    vpa: 43.04,
   },
 
-  // COMMODITIES & INDÚSTRIA
+  // --- PETRÓLEO, GÁS & COMMODITIES ---
   {
     ticker: "PETR4",
-    name: "Petróleo Brasileiro SA (Petrobras)",
+    name: "Petrobras PN",
     sector: "Petróleo & Gás",
     category: "AÇÃO",
-    current_price: 37.60,
-    change_24h: -1.15,
-    dividend_yield: 14.6,
-    dividend_12m: 5.48,
-    pl: 4.6,
-    pvp: 1.14,
-    roe: 25.4,
-    margem_liquida: 23.5,
-    divida_liquida_ebitda: 0.85,
-    liquidez_corrente: 1.4,
-    lpa: 8.17,
-    vpa: 32.98,
+    current_price: 36.50,
+    change_24h: -0.45,
+    dividend_yield: 14.8,
+    dividend_12m: 5.40,
+    pl: 4.2,
+    pvp: 1.18,
+    roe: 28.6,
+    margem_liquida: 22.8,
+    divida_liquida_ebitda: 0.9,
+    liquidez_corrente: 1.45,
+    lpa: 8.69,
+    vpa: 30.93,
+  },
+  {
+    ticker: "PRIO3",
+    name: "PRIO (PetroRio)",
+    sector: "Petróleo & Gás",
+    category: "AÇÃO",
+    current_price: 60.50,
+    change_24h: 1.15,
+    dividend_yield: 1.5,
+    dividend_12m: 0.90,
+    pl: 7.8,
+    pvp: 1.85,
+    roe: 29.5,
+    margem_liquida: 45.0,
+    divida_liquida_ebitda: 0.8,
+    liquidez_corrente: 1.9,
+    lpa: 7.75,
+    vpa: 32.70,
+  },
+  {
+    ticker: "CSAN3",
+    name: "Cosan",
+    sector: "Agronegócio & Energia",
+    category: "AÇÃO",
+    current_price: 11.80,
+    change_24h: -0.90,
+    dividend_yield: 4.5,
+    dividend_12m: 0.53,
+    pl: 8.5,
+    pvp: 1.10,
+    roe: 12.0,
+    margem_liquida: 7.5,
+    divida_liquida_ebitda: 3.4,
+    liquidez_corrente: 1.3,
+    lpa: 1.38,
+    vpa: 10.72,
   },
   {
     ticker: "VALE3",
     name: "Vale S.A.",
-    sector: "Mineração & Metais",
+    sector: "Mineração & Siderurgia",
     category: "AÇÃO",
-    current_price: 61.20,
+    current_price: 58.20,
     change_24h: 0.85,
-    dividend_yield: 9.2,
-    dividend_12m: 5.63,
-    pl: 6.2,
-    pvp: 1.42,
-    roe: 22.4,
-    margem_liquida: 21.0,
-    divida_liquida_ebitda: 0.95,
-    liquidez_corrente: 1.6,
-    lpa: 9.87,
-    vpa: 43.10,
+    dividend_yield: 9.8,
+    dividend_12m: 5.70,
+    pl: 6.4,
+    pvp: 1.28,
+    roe: 19.8,
+    margem_liquida: 24.2,
+    divida_liquida_ebitda: 0.7,
+    liquidez_corrente: 1.55,
+    lpa: 9.09,
+    vpa: 45.46,
   },
+  {
+    ticker: "GGBR4",
+    name: "Gerdau PN",
+    sector: "Mineração & Siderurgia",
+    category: "AÇÃO",
+    current_price: 24.15,
+    change_24h: 0.50,
+    dividend_yield: 7.2,
+    dividend_12m: 1.74,
+    pl: 7.1,
+    pvp: 0.95,
+    roe: 14.5,
+    margem_liquida: 11.2,
+    divida_liquida_ebitda: 0.5,
+    liquidez_corrente: 2.2,
+    lpa: 3.40,
+    vpa: 25.42,
+  },
+  {
+    ticker: "KLBN11",
+    name: "Klabin Unit",
+    sector: "Papel & Celulose",
+    category: "AÇÃO",
+    current_price: 17.60,
+    change_24h: -0.62,
+    dividend_yield: 7.5,
+    dividend_12m: 1.32,
+    pl: 8.9,
+    pvp: 1.85,
+    roe: 22.0,
+    margem_liquida: 16.5,
+    divida_liquida_ebitda: 3.2,
+    liquidez_corrente: 2.4,
+    lpa: 1.97,
+    vpa: 9.51,
+  },
+  {
+    ticker: "SUZB3",
+    name: "Suzano S.A.",
+    sector: "Papel & Celulose",
+    category: "AÇÃO",
+    current_price: 56.40,
+    change_24h: 0.75,
+    dividend_yield: 3.8,
+    dividend_12m: 2.14,
+    pl: 9.4,
+    pvp: 1.65,
+    roe: 18.5,
+    margem_liquida: 15.0,
+    divida_liquida_ebitda: 3.1,
+    liquidez_corrente: 2.1,
+    lpa: 6.00,
+    vpa: 34.18,
+  },
+
+  // --- INDÚSTRIA, CONSUMO & SAÚDE ---
   {
     ticker: "WEGE3",
     name: "WEG S.A.",
-    sector: "Motores & Equipamentos Elétricos",
+    sector: "Bens Industriais",
     category: "AÇÃO",
-    current_price: 54.30,
-    change_24h: 1.40,
-    dividend_yield: 2.1,
-    dividend_12m: 1.14,
-    pl: 34.2,
-    pvp: 10.8,
-    roe: 32.8,
-    margem_liquida: 17.2,
-    divida_liquida_ebitda: 0,
-    liquidez_corrente: 2.2,
-    lpa: 1.58,
-    vpa: 5.02,
+    current_price: 48.20,
+    change_24h: 1.35,
+    dividend_yield: 2.4,
+    dividend_12m: 1.15,
+    pl: 32.5,
+    pvp: 8.85,
+    roe: 31.4,
+    margem_liquida: 18.2,
+    divida_liquida_ebitda: -0.2,
+    liquidez_corrente: 2.3,
+    lpa: 1.48,
+    vpa: 5.44,
+  },
+  {
+    ticker: "ABEV3",
+    name: "Ambev S.A.",
+    sector: "Alimentos & Bebidas",
+    category: "AÇÃO",
+    current_price: 11.95,
+    change_24h: 0.20,
+    dividend_yield: 6.3,
+    dividend_12m: 0.75,
+    pl: 12.8,
+    pvp: 1.95,
+    roe: 15.8,
+    margem_liquida: 18.0,
+    divida_liquida_ebitda: -0.1,
+    liquidez_corrente: 1.25,
+    lpa: 0.93,
+    vpa: 6.12,
+  },
+  {
+    ticker: "MGLU3",
+    name: "Magazine Luiza",
+    sector: "Varejo",
+    category: "AÇÃO",
+    current_price: 5.60,
+    change_24h: -1.40,
+    dividend_yield: 0,
+    dividend_12m: 0,
+    pl: -15.0,
+    pvp: 0.85,
+    roe: -4.5,
+    margem_liquida: -1.2,
+    divida_liquida_ebitda: 2.8,
+    liquidez_corrente: 1.4,
+    lpa: -0.37,
+    vpa: 6.58,
+  },
+  {
+    ticker: "LREN3",
+    name: "Lojas Renner",
+    sector: "Varejo",
+    category: "AÇÃO",
+    current_price: 16.80,
+    change_24h: 0.45,
+    dividend_yield: 4.8,
+    dividend_12m: 0.80,
+    pl: 14.5,
+    pvp: 1.45,
+    roe: 10.5,
+    margem_liquida: 8.2,
+    divida_liquida_ebitda: 1.1,
+    liquidez_corrente: 1.6,
+    lpa: 1.15,
+    vpa: 11.58,
+  },
+  {
+    ticker: "RENT3",
+    name: "Localiza Rent a Car",
+    sector: "Locação de Veículos",
+    category: "AÇÃO",
+    current_price: 41.50,
+    change_24h: 0.30,
+    dividend_yield: 3.9,
+    dividend_12m: 1.62,
+    pl: 15.2,
+    pvp: 1.75,
+    roe: 12.0,
+    margem_liquida: 7.8,
+    divida_liquida_ebitda: 3.2,
+    liquidez_corrente: 1.5,
+    lpa: 2.73,
+    vpa: 23.71,
   },
 
-  // FUNDOS IMOBILIÁRIOS (FIIs - Renda Passiva Mensal Isenta de IR)
-  {
-    ticker: "HGLG11",
-    name: "CSHG Logística FII",
-    sector: "Imobiliário / Galpões Logísticos",
-    category: "FII",
-    current_price: 164.20,
-    change_24h: 0.12,
-    dividend_yield: 8.8,
-    dividend_12m: 14.44,
-    pl: 11.4,
-    pvp: 0.99,
-    roe: 9.2,
-    margem_liquida: 78.5,
-    divida_liquida_ebitda: 0,
-    liquidez_corrente: 1.5,
-    lpa: 14.40,
-    vpa: 165.85,
-  },
+  // --- FUNDOS IMOBILIÁRIOS (FIIS) ---
   {
     ticker: "MXRF11",
     name: "Maxi Renda FII",
@@ -521,6 +828,24 @@ export const DEFAULT_B3_ASSETS_DATA: Omit<B3Stock, "score" | "signal" | "rationa
     liquidez_corrente: 1.8,
     lpa: 1.14,
     vpa: 9.95,
+  },
+  {
+    ticker: "HGLG11",
+    name: "CSHG Logística FII",
+    sector: "Imobiliário / Galpões Logísticos",
+    category: "FII",
+    current_price: 146.50,
+    change_24h: 0.12,
+    dividend_yield: 8.8,
+    dividend_12m: 12.89,
+    pl: 11.2,
+    pvp: 0.96,
+    roe: 9.2,
+    margem_liquida: 78.5,
+    divida_liquida_ebitda: 0,
+    liquidez_corrente: 1.5,
+    lpa: 14.40,
+    vpa: 152.60,
   },
   {
     ticker: "XPML11",
@@ -559,6 +884,24 @@ export const DEFAULT_B3_ASSETS_DATA: Omit<B3Stock, "score" | "signal" | "rationa
     vpa: 96.73,
   },
   {
+    ticker: "KNCR11",
+    name: "Kinea Rendimentos CDI FII",
+    sector: "Imobiliário / Papel CDI",
+    category: "FII",
+    current_price: 102.30,
+    change_24h: 0.08,
+    dividend_yield: 12.8,
+    dividend_12m: 13.09,
+    pl: 8.5,
+    pvp: 1.01,
+    roe: 12.9,
+    margem_liquida: 95.0,
+    divida_liquida_ebitda: 0,
+    liquidez_corrente: 2.2,
+    lpa: 12.03,
+    vpa: 101.28,
+  },
+  {
     ticker: "BTLG11",
     name: "BTG Pactual Logística FII",
     sector: "Imobiliário / Galpões Logísticos",
@@ -576,11 +919,88 @@ export const DEFAULT_B3_ASSETS_DATA: Omit<B3Stock, "score" | "signal" | "rationa
     lpa: 9.66,
     vpa: 102.52,
   },
+  {
+    ticker: "VISC11",
+    name: "Vinci Shopping Centers FII",
+    sector: "Imobiliário / Shoppings",
+    category: "FII",
+    current_price: 114.20,
+    change_24h: 0.25,
+    dividend_yield: 9.1,
+    dividend_12m: 10.39,
+    pl: 10.2,
+    pvp: 0.94,
+    roe: 9.4,
+    margem_liquida: 80.0,
+    divida_liquida_ebitda: 0,
+    liquidez_corrente: 1.5,
+    lpa: 11.19,
+    vpa: 121.48,
+  },
 ];
 
-// Carrega os ativos da B3 com todos os cálculos matemáticos instantâneos
+// GERENCIAMENTO DE ATIVOS FIXADOS PELO USUÁRIO (Armazenados localmente e na nuvem)
+export function getCustomB3Assets(): B3Stock[] {
+  try {
+    const raw = localStorage.getItem("user_custom_b3_assets");
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return [];
+}
+
+export function saveCustomB3Asset(asset: B3Stock): void {
+  try {
+    const current = getCustomB3Assets().filter((a) => a.ticker.toUpperCase() !== asset.ticker.toUpperCase());
+    const updated = [{ ...asset, is_custom: true }, ...current];
+    localStorage.setItem("user_custom_b3_assets", JSON.stringify(updated));
+    syncCustomB3WithCloud(updated);
+  } catch {}
+}
+
+export function removeCustomB3Asset(ticker: string): void {
+  try {
+    const current = getCustomB3Assets().filter((a) => a.ticker.toUpperCase() !== ticker.toUpperCase());
+    localStorage.setItem("user_custom_b3_assets", JSON.stringify(current));
+    syncCustomB3WithCloud(current);
+  } catch {}
+}
+
+// Sincronização em nuvem dos ativos customizados com Supabase
+export async function syncCustomB3WithCloud(items?: B3Stock[]): Promise<B3Stock[]> {
+  try {
+    const local = items || getCustomB3Assets();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return local;
+
+    const cloudItems: B3Stock[] = user.user_metadata?.custom_b3_assets || [];
+
+    if (items) {
+      // Grava no Supabase
+      await supabase.auth.updateUser({
+        data: { custom_b3_assets: items },
+      });
+      return items;
+    } else {
+      // Carrega / Mescla da nuvem se existir
+      if (cloudItems.length > 0 && local.length === 0) {
+        localStorage.setItem("user_custom_b3_assets", JSON.stringify(cloudItems));
+        return cloudItems;
+      }
+    }
+    return local;
+  } catch {
+    return items || getCustomB3Assets();
+  }
+}
+
+// Carrega os ativos da B3 (Catálogo Padrão + Ativos Fixados pelo Usuário) com cálculos instantâneos
 export function getB3Assets(): B3Stock[] {
-  return DEFAULT_B3_ASSETS_DATA.map((base) => {
+  const customList = getCustomB3Assets();
+  const customTickers = new Set(customList.map((c) => c.ticker.toUpperCase()));
+
+  const baseCalculated: B3Stock[] = DEFAULT_B3_ASSETS_DATA.filter(
+    (b) => !customTickers.has(b.ticker.toUpperCase())
+  ).map((base) => {
     const calc = calculateB3Score({
       category: base.category,
       sector: base.sector,
@@ -602,6 +1022,69 @@ export function getB3Assets(): B3Stock[] {
       ...calc,
     };
   });
+
+  return [...customList, ...baseCalculated];
+}
+
+// Criação dinâmica de ativo B3 a partir de ticker digitado pelo usuário
+export function createDynamicB3Stock(data: {
+  ticker: string;
+  name: string;
+  category: B3Category;
+  sector: string;
+  current_price: number;
+  dividend_yield?: number;
+  dividend_12m?: number;
+  pl?: number;
+  pvp?: number;
+  roe?: number;
+  lpa?: number;
+  vpa?: number;
+}): B3Stock {
+  const dy = data.dividend_yield || 0;
+  const div12m = data.dividend_12m || (data.current_price * dy) / 100;
+  const pl = data.pl || 8.0;
+  const pvp = data.pvp || 1.0;
+  const roe = data.roe || 12.0;
+  const lpa = data.lpa || (pl > 0 ? Number((data.current_price / pl).toFixed(2)) : 1.0);
+  const vpa = data.vpa || (pvp > 0 ? Number((data.current_price / pvp).toFixed(2)) : data.current_price);
+
+  const calc = calculateB3Score({
+    category: data.category,
+    sector: data.sector,
+    current_price: data.current_price,
+    dividend_yield: dy,
+    dividend_12m: div12m,
+    pl,
+    pvp,
+    roe,
+    margem_liquida: 15.0,
+    divida_liquida_ebitda: 1.0,
+    liquidez_corrente: 1.5,
+    lpa,
+    vpa,
+  });
+
+  return {
+    ticker: data.ticker.toUpperCase().trim(),
+    name: data.name.trim() || data.ticker.toUpperCase().trim(),
+    sector: data.sector.trim() || (data.category === "FII" ? "Imobiliário" : "Geral B3"),
+    category: data.category,
+    current_price: data.current_price,
+    change_24h: 0,
+    dividend_yield: dy,
+    dividend_12m: div12m,
+    pl,
+    pvp,
+    roe,
+    margem_liquida: 15.0,
+    divida_liquida_ebitda: 1.0,
+    liquidez_corrente: 1.5,
+    lpa,
+    vpa,
+    is_custom: true,
+    ...calc,
+  };
 }
 
 // Busca Taxa Selic Oficial do Banco Central do Brasil em tempo real
