@@ -159,7 +159,6 @@ function CarteiraTermometroPage() {
           buyPriceUsd: finalPriceUsd,
           buyCurrency: editCurrency,
           boughtAt: editBoughtAt || p.boughtAt || new Date().toISOString().slice(0, 10),
-          boughtAt: editBoughtAt || p.boughtAt || new Date().toISOString().slice(0, 10),
         };
       }
       return p;
