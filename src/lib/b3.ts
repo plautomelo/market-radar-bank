@@ -545,7 +545,7 @@ export async function syncCustomB3WithCloud(items?: B3Stock[]): Promise<B3Stock[
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return local;
 
-    const cloudItems: B3Stock[] = user.user_metadata?.custom_b3_assets || [];
+    const cloudItems: B3Stock[] = user.user_metadata?.["custom_b3_assets"] || [];
 
     if (items) {
       await supabase.auth.updateUser({
