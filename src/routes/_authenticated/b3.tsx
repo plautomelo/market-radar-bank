@@ -24,6 +24,11 @@ import {
   Trash2,
   ArrowRight,
   SearchCheck,
+  AlertTriangle,
+  AlertOctagon,
+  ShieldAlert,
+  ThumbsUp,
+  ThumbsDown,
 } from "lucide-react";
 import {
   B3Stock,
@@ -712,7 +717,7 @@ function B3DividendosPage() {
         </div>
       )}
 
-      {/* MODAL DE DOSSIÊ FUNDAMENTALISTA & REGISTRO DE COMPRA */}
+      {/* MODAL DE DOSSIÊ FUNDAMENTALISTA COMPLETO COM PRÓS E CONTRAS INSTITUCIONAIS */}
       {selectedAsset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
           <div className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
@@ -747,6 +752,37 @@ function B3DividendosPage() {
               </div>
             </div>
 
+            {/* BANNER INSTITUCIONAL DO SINAL DE MERCADO & SCORE */}
+            <div
+              className={`mt-4 rounded-xl p-3.5 border flex items-start gap-3 ${
+                selectedAsset.signal === "FORTE COMPRA"
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                  : selectedAsset.signal === "COMPRA MODERADA"
+                  ? "bg-blue-500/10 border-blue-500/30 text-blue-400"
+                  : selectedAsset.signal === "NEUTRO"
+                  ? "bg-zinc-500/10 border-zinc-500/30 text-zinc-300"
+                  : "bg-rose-500/10 border-rose-500/30 text-rose-400"
+              }`}
+            >
+              {selectedAsset.signal === "ALTO RISCO" ? (
+                <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-rose-400" />
+              ) : selectedAsset.signal === "FORTE COMPRA" ? (
+                <ShieldCheck className="h-5 w-5 shrink-0 mt-0.5 text-emerald-400" />
+              ) : (
+                <Info className="h-5 w-5 shrink-0 mt-0.5" />
+              )}
+              <div className="text-xs space-y-1">
+                <div className="flex items-center gap-2 font-mono font-bold tracking-wider uppercase">
+                  <span>Sinal: {selectedAsset.signal}</span>
+                  <span>•</span>
+                  <span>Score Quantitativo: {selectedAsset.score}/100</span>
+                </div>
+                <p className="text-foreground/90 font-normal leading-relaxed">
+                  {selectedAsset.verdict}
+                </p>
+              </div>
+            </div>
+
             {/* Métricas Graham e Bazin */}
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
@@ -754,8 +790,12 @@ function B3DividendosPage() {
                 <div className="mt-1 text-sm font-bold font-mono text-foreground">
                   {selectedAsset.graham_price > 0 ? `R$ ${selectedAsset.graham_price.toFixed(2)}` : "N/A (FII)"}
                 </div>
-                <div className="text-[10px] text-emerald-400 font-mono">
-                  {selectedAsset.graham_upside > 0 ? `+${selectedAsset.graham_upside}% de margem` : ""}
+                <div className="text-[10px] font-mono">
+                  {selectedAsset.graham_upside > 0 ? (
+                    <span className="text-emerald-400">+{selectedAsset.graham_upside}% de margem</span>
+                  ) : (
+                    <span className="text-rose-400">{selectedAsset.graham_upside}% (acima do justo)</span>
+                  )}
                 </div>
               </div>
 
@@ -764,8 +804,12 @@ function B3DividendosPage() {
                 <div className="mt-1 text-sm font-bold font-mono text-foreground">
                   R$ {selectedAsset.bazin_price.toFixed(2)}
                 </div>
-                <div className="text-[10px] text-emerald-400 font-mono">
-                  {selectedAsset.bazin_upside > 0 ? `+${selectedAsset.bazin_upside}% de margem` : ""}
+                <div className="text-[10px] font-mono">
+                  {selectedAsset.bazin_upside > 0 ? (
+                    <span className="text-emerald-400">+{selectedAsset.bazin_upside}% de margem</span>
+                  ) : (
+                    <span className="text-rose-400">{selectedAsset.bazin_upside}% (acima do teto)</span>
+                  )}
                 </div>
               </div>
 
@@ -786,31 +830,64 @@ function B3DividendosPage() {
               </div>
             </div>
 
-            {/* Rationale dos Investidores */}
-            <div className="mt-4 rounded-xl border border-border/60 bg-muted/10 p-4">
-              <h4 className="text-xs font-mono uppercase tracking-wider text-muted-foreground font-semibold flex items-center gap-1.5">
-                <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                Por que grandes investidores compram {selectedAsset.ticker}:
-              </h4>
-              <ul className="mt-2.5 space-y-1.5 text-xs text-foreground/90">
-                {selectedAsset.rationale.map((r, idx) => (
-                  <li key={idx} className="flex items-start gap-2">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>{r}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-3 flex items-center gap-2 pt-2 border-t border-border/40 text-[11px] text-muted-foreground">
-                <span>Conferir cotação e RI oficial:</span>
-                <a
-                  href={`https://statusinvest.com.br/${selectedAsset.category === "FII" ? "fundos-imobiliarios" : "acoes"}/${selectedAsset.ticker.toLowerCase()}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary hover:underline flex items-center gap-1 font-semibold"
-                >
-                  Status Invest <ExternalLink className="h-3 w-3" />
-                </a>
+            {/* SEÇÕES DE PRÓS E CONTRAS DETALHADAS */}
+            <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {/* PONTOS POSITIVOS / PRÓS */}
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+                <h4 className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-bold flex items-center gap-1.5">
+                  <ThumbsUp className="h-4 w-4" />
+                  O que joga a favor (Prós):
+                </h4>
+                <ul className="mt-2.5 space-y-2 text-xs text-foreground/90">
+                  {selectedAsset.pros.length > 0 ? (
+                    selectedAsset.pros.map((p, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                        <span>{p}</span>
+                      </li>
+                    ))
+                  ) : (
+                    <li className="text-muted-foreground italic text-[11px]">
+                      Nenhum catalisador de desconto ou dividendos no momento.
+                    </li>
+                  )}
+                </ul>
               </div>
+
+              {/* PONTOS DE ALERTA & RISCO / CONTRAS */}
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-4">
+                <h4 className="text-xs font-mono uppercase tracking-wider text-rose-400 font-bold flex items-center gap-1.5">
+                  <ThumbsDown className="h-4 w-4" />
+                  Por que há cautela / Alertas (Contras):
+                </h4>
+                <ul className="mt-2.5 space-y-2 text-xs text-foreground/90">
+                  {selectedAsset.cons.length > 0 ? (
+                    selectedAsset.cons.map((c, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <AlertOctagon className="h-3.5 w-3.5 text-rose-400 shrink-0 mt-0.5" />
+                        <span>{c}</span>
+                      </li>
+                    ))
+                  ) : (
+                    <li className="text-emerald-400 font-semibold text-[11px]">
+                      Nenhum ponto grave de risco ou sobrepreço identificado.
+                    </li>
+                  )}
+                </ul>
+              </div>
+            </div>
+
+            {/* Link para conferir no RI / Status Invest */}
+            <div className="mt-3 flex items-center gap-2 pt-2 border-t border-border/40 text-[11px] text-muted-foreground">
+              <span>Conferir balanço e RI oficial de {selectedAsset.ticker}:</span>
+              <a
+                href={`https://statusinvest.com.br/${selectedAsset.category === "FII" ? "fundos-imobiliarios" : "acoes"}/${selectedAsset.ticker.toLowerCase()}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary hover:underline flex items-center gap-1 font-semibold"
+              >
+                Status Invest <ExternalLink className="h-3 w-3" />
+              </a>
             </div>
 
             {/* Formulário de Registro de Compra na Carteira */}
