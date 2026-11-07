@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import {
   Landmark,
@@ -22,6 +22,7 @@ import {
   HelpCircle,
   BookmarkCheck,
   Trash2,
+  ArrowRight,
 } from "lucide-react";
 import {
   B3Stock,
@@ -33,7 +34,7 @@ import {
   saveCustomB3Asset,
   removeCustomB3Asset,
   syncCustomB3WithCloud,
-  createDynamicB3Stock,
+  searchMasterB3Directory,
 } from "@/lib/b3";
 import {
   getStoredPortfolio,
@@ -55,14 +56,9 @@ function B3DividendosPage() {
   const [selectedAsset, setSelectedAsset] = useState<B3Stock | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Modal para adicionar nova ação que não estava no catálogo
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [customTicker, setCustomTicker] = useState("");
-  const [customName, setCustomName] = useState("");
-  const [customCategory, setCustomCategory] = useState<B3Category>("AÇÃO");
-  const [customSector, setCustomSector] = useState("Bancos");
-  const [customPrice, setCustomPrice] = useState("");
-  const [customDy, setCustomDy] = useState("");
+  // Controle de autocomplete / dropdown flutuante
+  const [showDropdown, setShowDropdown] = useState(false);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
 
   // Estado do modal de compra
   const [buyAmount, setBuyAmount] = useState<string>("");
@@ -78,6 +74,17 @@ function B3DividendosPage() {
     fetchOfficialSelicRate().then((rate) => setSelicRate(rate));
   }, []);
 
+  // Fecha o dropdown se o usuário clicar fora dele
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
+        setShowDropdown(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
@@ -85,7 +92,7 @@ function B3DividendosPage() {
       setSelicRate(rate);
       await syncCustomB3WithCloud();
       setAssets(getB3Assets());
-      toast.success("Indicadores e cotações atualizados!");
+      toast.success("Indicadores e cotações da B3 atualizados!");
     } catch {
       toast.error("Erro ao atualizar cotações.");
     } finally {
@@ -93,7 +100,13 @@ function B3DividendosPage() {
     }
   };
 
-  // Filtragem
+  // Sugestões instantâneas do Autocomplete enquanto digita
+  const autocompleteSuggestions = useMemo(() => {
+    if (!search || search.trim().length < 1) return [];
+    return searchMasterB3Directory(search);
+  }, [search]);
+
+  // Filtragem da tabela principal
   const filteredAssets = useMemo(() => {
     return assets.filter((asset) => {
       const matchesSearch =
@@ -119,16 +132,32 @@ function B3DividendosPage() {
     });
   }, [assets, search, selectedFilter]);
 
-  // Se o usuário digitou uma busca que não deu nenhum resultado
-  const hasNoResults = search.trim().length > 0 && filteredAssets.length === 0;
-
   // Ativo Destaque da B3 (Alpha Pick: maior score e margem de segurança)
   const topAlphaB3 = useMemo(() => {
     if (assets.length === 0) return null;
     return [...assets].sort((a, b) => b.score - a.score)[0];
   }, [assets]);
 
-  // Abrir Dossiê
+  // Quando o usuário seleciona um item no dropdown de autocomplete
+  const handleSelectAutocomplete = (item: B3Stock) => {
+    setShowDropdown(false);
+    setSearch("");
+
+    // Adiciona ao catálogo ativo da tabela se não estiver lá
+    const exists = assets.some((a) => a.ticker.toUpperCase() === item.ticker.toUpperCase());
+    if (!exists) {
+      saveCustomB3Asset(item);
+      setAssets(getB3Assets());
+    }
+
+    // Abre o Dossiê imediatamente com dados preenchidos
+    setSelectedAsset(item);
+    setBuyPrice(item.current_price.toString());
+    setBuyAmount("");
+    toast.success(`${item.ticker} (${item.name}) carregada no seu painel!`);
+  };
+
+  // Abrir Dossiê manualmente pela tabela
   const handleOpenDossier = (asset: B3Stock) => {
     setSelectedAsset(asset);
     setBuyPrice(asset.current_price.toString());
@@ -181,50 +210,6 @@ function B3DividendosPage() {
     }
   };
 
-  // Abrir modal de criação dinâmica
-  const handleOpenAddCustom = (prefilledTicker?: string) => {
-    const tick = (prefilledTicker || search || "").toUpperCase().trim();
-    setCustomTicker(tick);
-    setCustomName("");
-    setCustomPrice("");
-    setCustomDy("6.0");
-    setCustomCategory(tick.endsWith("11") ? "FII" : "AÇÃO");
-    setCustomSector(tick.endsWith("11") ? "Imobiliário" : "Bancos");
-    setIsAddModalOpen(true);
-  };
-
-  // Salvar ativo customizado no radar
-  const handleSaveCustomAsset = (e: React.FormEvent) => {
-    e.preventDefault();
-    const tick = customTicker.toUpperCase().trim();
-    const prc = parseFloat(customPrice);
-    const dy = parseFloat(customDy) || 0;
-
-    if (!tick) {
-      toast.error("Informe o código do ticker (ex: CMIG4, KLBN11).");
-      return;
-    }
-    if (isNaN(prc) || prc <= 0) {
-      toast.error("Informe a cotação aproximada em R$.");
-      return;
-    }
-
-    const created = createDynamicB3Stock({
-      ticker: tick,
-      name: customName || tick,
-      category: customCategory,
-      sector: customSector,
-      current_price: prc,
-      dividend_yield: dy,
-    });
-
-    saveCustomB3Asset(created);
-    setAssets(getB3Assets());
-    setIsAddModalOpen(false);
-    setSearch("");
-    toast.success(`${created.ticker} foi fixado no seu Radar B3 com sucesso!`);
-  };
-
   // Remover ativo customizado do radar
   const handleRemoveCustom = (ticker: string) => {
     removeCustomB3Asset(ticker);
@@ -257,13 +242,6 @@ function B3DividendosPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            onClick={() => handleOpenAddCustom()}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs h-9 gap-1.5 font-semibold"
-          >
-            <PlusCircle className="h-3.5 w-3.5" />
-            Adicionar Ação/FII
-          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -363,7 +341,7 @@ function B3DividendosPage() {
         </div>
       )}
 
-      {/* BARRA DE FILTROS E BUSCA */}
+      {/* BARRA DE FILTROS E CAMPO DE BUSCA COM AUTOCOMPLETE AO VIVO */}
       <div className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -413,43 +391,87 @@ function B3DividendosPage() {
             </Button>
           </div>
 
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Buscar ticker (ex: CMIG4, KLBN11, PRIO3...)"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-lg border border-border bg-card pl-9 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
-            />
-          </div>
-        </div>
+          {/* CAMPO DE BUSCA COM DROPDOWN FLUTUANTE (AUTOCOMPLETE ESTILO NUBANK / GOOGLE FINANCE) */}
+          <div ref={searchContainerRef} className="relative w-full sm:w-96">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-emerald-400" />
+              <input
+                type="text"
+                placeholder="Digite o código ou nome (ex: PET, KLA, CEM, WEG, MXR...)"
+                value={search}
+                onFocus={() => setShowDropdown(true)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setShowDropdown(true);
+                }}
+                className="w-full rounded-xl border border-emerald-500/40 bg-card pl-9 pr-9 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500/50 shadow-sm"
+              />
+              {search && (
+                <button
+                  onClick={() => {
+                    setSearch("");
+                    setShowDropdown(false);
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
 
-        {/* BANNER SE NÃO ENCONTRAR NA BUSCA */}
-        {hasNoResults && (
-          <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
-                <Search className="h-4 w-4" />
-              </span>
-              <div>
-                <div className="text-xs font-bold text-foreground">
-                  Nenhum resultado para "{search.toUpperCase()}".
+            {/* DROPDOWN FLUTUANTE DE SUGESTÕES INSTANTÂNEAS */}
+            {showDropdown && autocompleteSuggestions.length > 0 && (
+              <div className="absolute left-0 right-0 top-full mt-1.5 z-50 max-h-80 overflow-y-auto rounded-xl border border-border bg-card/95 p-1.5 shadow-2xl backdrop-blur-md">
+                <div className="px-2.5 py-1 text-[10px] font-mono uppercase text-muted-foreground border-b border-border/40 flex items-center justify-between">
+                  <span>Ações & FIIs Encontrados na B3</span>
+                  <span className="text-emerald-400 font-bold">Clique para carregar</span>
                 </div>
-                <div className="text-[11px] text-muted-foreground">
-                  Deseja adicionar <strong>{search.toUpperCase()}</strong> ao seu catálogo da B3 e calcular os múltiplos agora?
+                <div className="mt-1 divide-y divide-border/30">
+                  {autocompleteSuggestions.map((item) => (
+                    <button
+                      key={item.ticker}
+                      onClick={() => handleSelectAutocomplete(item)}
+                      className="w-full flex items-center justify-between gap-3 p-2.5 text-left rounded-lg hover:bg-muted/50 transition-colors group"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400 font-bold font-mono text-xs border border-emerald-500/20 group-hover:bg-emerald-500/20 transition-colors">
+                          {item.ticker.slice(0, 4)}
+                        </span>
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold font-mono text-xs text-foreground group-hover:text-emerald-400 transition-colors">
+                              {item.ticker}
+                            </span>
+                            <span className="rounded bg-muted px-1.5 py-0.2 text-[9px] font-mono text-muted-foreground">
+                              {item.category}
+                            </span>
+                            {item.is_best_sector && item.category === "AÇÃO" && (
+                              <span className="rounded bg-emerald-500/10 px-1 py-0.2 text-[9px] font-bold text-emerald-400">
+                                BEST
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">
+                            {item.name}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-right">
+                        <div className="font-mono font-bold text-xs text-foreground">
+                          R$ {item.current_price.toFixed(2)}
+                        </div>
+                        <div className="text-[10px] font-mono text-emerald-400 font-medium">
+                          DY {item.dividend_yield.toFixed(1)}%
+                        </div>
+                      </div>
+                    </button>
+                  ))}
                 </div>
               </div>
-            </div>
-            <Button
-              onClick={() => handleOpenAddCustom(search)}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs h-9 px-4 shrink-0 gap-1.5"
-            >
-              <PlusCircle className="h-3.5 w-3.5" />
-              Cadastrar {search.toUpperCase()} no Radar
-            </Button>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       {/* TABELA DE ATIVOS INSTITUCIONAL B3 */}
@@ -497,7 +519,7 @@ function B3DividendosPage() {
                             </span>
                           )}
                         </span>
-                        <span className="text-[11px] text-muted-foreground truncate max-w-[140px]">
+                        <span className="text-[11px] text-muted-foreground truncate max-w-[160px]">
                           {asset.name}
                         </span>
                       </div>
@@ -616,141 +638,6 @@ function B3DividendosPage() {
           </tbody>
         </table>
       </div>
-
-      {/* MODAL PARA CADASTRAR AÇÃO/FII QUE NÃO ESTAVA NO CATÁLOGO */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-          <div className="relative w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl">
-            <button
-              onClick={() => setIsAddModalOpen(false)}
-              className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="h-5 w-5" />
-            </button>
-
-            <div className="flex items-center gap-3 border-b border-border/40 pb-4">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                <BookmarkCheck className="h-5 w-5" />
-              </span>
-              <div>
-                <h3 className="text-lg font-bold text-foreground">Fixar Ativo no Radar B3</h3>
-                <p className="text-xs text-muted-foreground">
-                  Cadastre o ticker que você comprou no Nubank ou deseja monitorar
-                </p>
-              </div>
-            </div>
-
-            <form onSubmit={handleSaveCustomAsset} className="mt-4 space-y-3.5">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] text-muted-foreground font-medium block mb-1">
-                    Código do Ticker
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ex: CMIG4, KLBN11"
-                    value={customTicker}
-                    onChange={(e) => setCustomTicker(e.target.value.toUpperCase())}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono font-bold text-foreground uppercase focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] text-muted-foreground font-medium block mb-1">
-                    Tipo do Ativo
-                  </label>
-                  <select
-                    value={customCategory}
-                    onChange={(e) => setCustomCategory(e.target.value as B3Category)}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                  >
-                    <option value="AÇÃO">Ação (B3)</option>
-                    <option value="FII">FII (Fundo Imobiliário)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] text-muted-foreground font-medium block mb-1">
-                  Nome da Empresa / Fundo
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ex: Cemig Distribuição ou Klabin S.A."
-                  value={customName}
-                  onChange={(e) => setCustomName(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] text-muted-foreground font-medium block mb-1">
-                    Preço Atual de Tela (R$)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    placeholder="Ex: 10.45"
-                    value={customPrice}
-                    onChange={(e) => setCustomPrice(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] text-muted-foreground font-medium block mb-1">
-                    Dividend Yield Anual (DY %)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    placeholder="Ex: 7.5"
-                    value={customDy}
-                    onChange={(e) => setCustomDy(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono font-bold text-emerald-400 focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] text-muted-foreground font-medium block mb-1">
-                  Setor Econômico
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ex: Energia Elétrica, Papel & Celulose, Bancos..."
-                  value={customSector}
-                  onChange={(e) => setCustomSector(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="text-xs"
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs gap-1.5"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Salvar no Radar B3
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* MODAL DE DOSSIÊ FUNDAMENTALISTA & REGISTRO DE COMPRA */}
       {selectedAsset && (
