@@ -77,7 +77,7 @@ function B3DividendosPage() {
   // Inicializa dados e busca taxa Selic oficial
   useEffect(() => {
     syncCustomB3WithCloud().then(() => {
-      setAssets(getB3Assets());
+      setAssets(getB3Assets() ?? []);
     });
     fetchOfficialSelicRate().then((rate) => setSelicRate(rate));
   }, []);
@@ -97,7 +97,7 @@ function B3DividendosPage() {
       const rate = await fetchOfficialSelicRate();
       setSelicRate(rate);
       await syncCustomB3WithCloud();
-      setAssets(getB3Assets());
+      setAssets(getB3Assets() ?? []);
       toast.success("Indicadores e cotações da B3 atualizados!");
     } catch {
       toast.error("Erro ao atualizar cotações.");
@@ -148,7 +148,7 @@ function B3DividendosPage() {
   const handleImportAssetFromUniverse = (item: B3Stock) => {
     // 1. Salva na lista do usuário (localStorage + nuvem Supabase)
     saveCustomB3Asset(item);
-    setAssets(getB3Assets());
+    setAssets(getB3Assets() ?? []);
 
     // 2. Fecha o modal de busca e limpa o texto
     setIsSearchModalOpen(false);
@@ -222,7 +222,7 @@ function B3DividendosPage() {
   // Remover ativo customizado da lista
   const handleRemoveCustom = (ticker: string) => {
     removeCustomB3Asset(ticker);
-    setAssets(getB3Assets());
+    setAssets(getB3Assets() ?? []);
     toast.info(`${ticker} removido da sua lista.`);
   };
 
