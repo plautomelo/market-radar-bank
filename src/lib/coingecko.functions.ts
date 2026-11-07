@@ -18,7 +18,7 @@ async function assertAdmin(ctx: Ctx) {
 function cgConfig() {
   const proKey = process.env["COINGECKO_PRO_API_KEY"];
   const envKey = process.env["COINGECKO_API_KEY"];
-  const key = envKey || proKey || "CG-5ZPF2WH7s7hnSVv9UnWvjjz6";
+  const key = envKey || proKey || "";
   const isPro = Boolean(proKey || (envKey && (envKey.startsWith("CG-") ? false : envKey.length > 30)));
   const base = isPro ? "https://pro-api.coingecko.com/api/v3" : "https://api.coingecko.com/api/v3";
 
