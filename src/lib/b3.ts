@@ -28,6 +28,9 @@ export interface B3Stock {
   score: number;          // 0 a 100
   signal: "FORTE COMPRA" | "COMPRA MODERADA" | "NEUTRO" | "ALTO RISCO";
   rationale: string[];
+  pros: string[];          // Pontos Fortes / Prós
+  cons: string[];          // Pontos de Alerta / Contras / Riscos
+  verdict: string;         // Síntese executiva do algoritmo
   is_best_sector: boolean; // Setor Perene (Bancos, Energia, Saneamento, Seguros, Telecom)
   is_custom?: boolean;     // Ativo adicionado pelo usuário
 }
@@ -44,7 +47,7 @@ export function calculateBazinPrice(dividend12m: number): number {
   return Number((dividend12m / 0.06).toFixed(2));
 }
 
-// 3. Algoritmo Quantitativo de Avaliação Institucional B3 (0 a 100)
+// 3. Algoritmo Quantitativo de Avaliação Institucional B3 (0 a 100 com Prós, Contras e Veredito)
 export function calculateB3Score(input: {
   category: B3Category;
   sector: string;
@@ -63,13 +66,17 @@ export function calculateB3Score(input: {
   score: number;
   signal: "FORTE COMPRA" | "COMPRA MODERADA" | "NEUTRO" | "ALTO RISCO";
   rationale: string[];
+  pros: string[];
+  cons: string[];
+  verdict: string;
   graham_price: number;
   bazin_price: number;
   graham_upside: number;
   bazin_upside: number;
   is_best_sector: boolean;
 } {
-  const rationale: string[] = [];
+  const pros: string[] = [];
+  const cons: string[] = [];
   let score = 0;
 
   const graham = calculateGrahamPrice(input.lpa, input.vpa);
@@ -97,106 +104,150 @@ export function calculateB3Score(input: {
   ];
   const isBest = BEST_SECTORS.some((s) => input.sector.toLowerCase().includes(s.toLowerCase()));
 
-  // PILAR 1: DIVIDENDOS & PROVENTOS (0 a 30 pontos)
+  // --- PILAR 1: DIVIDENDOS & PROVENTOS (0 a 30 pontos) ---
   if (input.dividend_yield >= 10) {
     score += 30;
-    rationale.push(`Dividend Yield extraordinário (${input.dividend_yield.toFixed(1)}% a.a.)`);
+    pros.push(`Dividend Yield extraordinário (${input.dividend_yield.toFixed(1)}% a.a.), remunerando acima da média da renda fixa.`);
   } else if (input.dividend_yield >= 7.5) {
     score += 26;
-    rationale.push(`Excelente remuneração em dividendos (${input.dividend_yield.toFixed(1)}% a.a.)`);
+    pros.push(`Forte retorno em dividendos (${input.dividend_yield.toFixed(1)}% a.a.), superando a inflação e gerando fluxo de caixa.`);
   } else if (input.dividend_yield >= 6.0) {
     score += 20;
-    rationale.push(`Atende ao critério de corte de 6% do Método Décio Bazin`);
+    pros.push(`Atende ao critério clássico de 6% do Método Décio Bazin.`);
   } else if (input.dividend_yield >= 4.0) {
     score += 10;
-    rationale.push(`Dividend Yield moderado (${input.dividend_yield.toFixed(1)}% a.a.)`);
+    cons.push(`Dividend Yield moderado (${input.dividend_yield.toFixed(1)}% a.a.), pagando abaixo da taxa Selic atual.`);
   } else {
-    rationale.push(`Dividend Yield abaixo da média (${input.dividend_yield.toFixed(1)}% a.a.)`);
+    cons.push(`Dividend Yield baixo (${input.dividend_yield.toFixed(1)}% a.a.): proventos insuficientes para investidores focados em renda passiva.`);
   }
 
-  // PILAR 2: PREÇO & MARGEM DE SEGURANÇA GRAHAM/BAZIN (0 a 25 pontos)
-  if (bazin > 0 && input.current_price <= bazin) {
-    score += 12;
-    rationale.push(`Abaixo do Preço Teto Bazin (R$ ${bazin.toFixed(2)}) com margem positiva`);
-  }
+  // --- PILAR 2: PREÇO & MARGEM DE SEGURANÇA (0 a 25 pontos) ---
+  // Avaliação Graham
   if (graham > 0 && input.current_price <= graham) {
-    score += 8;
-    rationale.push(`Desconto sobre o Preço Justo Graham (R$ ${graham.toFixed(2)})`);
+    score += 10;
+    pros.push(`Negocia com ${Math.abs(grahamUpside)}% de desconto sobre o Preço Justo de Graham (R$ ${graham.toFixed(2)}).`);
+  } else if (graham > 0) {
+    cons.push(`Sem margem de segurança de Graham: cotação atual (R$ ${input.current_price.toFixed(2)}) está acima do Preço Justo (R$ ${graham.toFixed(2)}).`);
   }
+
+  // Avaliação Bazin
+  if (bazin > 0 && input.current_price <= bazin) {
+    score += 10;
+    pros.push(`Abaixo do Preço Teto Bazin (R$ ${bazin.toFixed(2)}), garantindo retorno de dividendos favorável.`);
+  } else if (bazin > 0) {
+    cons.push(`Cotação esticada acima do Preço Teto Bazin (R$ ${bazin.toFixed(2)}): o investidor está pagando caro pelo fluxo de proventos recebido.`);
+  }
+
+  // Múltiplo P/L
   if (input.pl > 0 && input.pl <= 8) {
     score += 5;
-    rationale.push(`Preço/Lucro atrativo (P/L ${input.pl.toFixed(1)}x)`);
+    pros.push(`Múltiplo P/L atrativo (${input.pl.toFixed(1)}x lucros), sinalizando potencial barganha.`);
+  } else if (input.pl > 14) {
+    cons.push(`Múltiplo P/L elevado (${input.pl.toFixed(1)}x lucros): a ação já embute expectativa de alto crescimento futuro.`);
+  } else if (input.pl < 0) {
+    cons.push(`Empresa operando no prejuízo contábil recente (P/L negativo).`);
   }
 
-  // PILAR 3: RENTABILIDADE & ROE (0 a 25 pontos)
+  // --- PILAR 3: RENTABILIDADE & RETORNO PATRIMONIAL (0 a 25 pontos) ---
   if (input.category === "FII") {
     if (input.pvp >= 0.85 && input.pvp <= 1.05) {
       score += 25;
-      rationale.push(`P/VP equilibrado para FII (${input.pvp.toFixed(2)}x) sem ágio excessivo`);
+      pros.push(`P/VP equilibrado (${input.pvp.toFixed(2)}x), próximo ao valor real dos imóveis da carteira.`);
     } else if (input.pvp < 0.85) {
       score += 20;
-      rationale.push(`FII negociando com forte desconto patrimonial (P/VP ${input.pvp.toFixed(2)}x)`);
+      pros.push(`Fundo Imobiliário com forte desconto patrimonial (P/VP ${input.pvp.toFixed(2)}x).`);
     } else {
-      score += 10;
-      rationale.push(`FII negociando com ágio sobre valor patrimonial`);
+      cons.push(`Negociando com ágio sobre o valor patrimonial dos ativos (P/VP ${input.pvp.toFixed(2)}x).`);
     }
   } else {
+    // Avaliação de ROE
     if (input.roe >= 20) {
       score += 15;
-      rationale.push(`Rentabilidade sobre Patrimônio espetacular (ROE ${input.roe.toFixed(1)}%)`);
+      pros.push(`Rentabilidade sobre o Patrimônio excepcional (ROE ${input.roe.toFixed(1)}%), excelente geração de valor.`);
     } else if (input.roe >= 14) {
       score += 10;
-      rationale.push(`ROE consistente de empresa resiliente (${input.roe.toFixed(1)}%)`);
+      pros.push(`ROE saudável e consistente (${input.roe.toFixed(1)}%).`);
     } else if (input.roe > 0) {
       score += 5;
+      cons.push(`ROE modesto (${input.roe.toFixed(1)}%), gerando retorno próximo ao custo de capital.`);
+    } else {
+      cons.push(`ROE negativo: consumo de patrimônio líquido.`);
     }
 
+    // Avaliação de Margem Líquida
     if (input.margem_liquida >= 20) {
       score += 10;
-      rationale.push(`Margem líquida de alta rentabilidade (${input.margem_liquida.toFixed(1)}%)`);
+      pros.push(`Margem líquida de alta rentabilidade (${input.margem_liquida.toFixed(1)}%).`);
     } else if (input.margem_liquida >= 10) {
       score += 6;
-      rationale.push(`Margem líquida saudável (${input.margem_liquida.toFixed(1)}%)`);
+      pros.push(`Margem líquida saudável (${input.margem_liquida.toFixed(1)}%).`);
+    } else {
+      cons.push(`Margem líquida apertada (${input.margem_liquida.toFixed(1)}%), vulnerável a aumento de custos.`);
+    }
+
+    // Avaliação de P/VP
+    if (input.pvp > 2.0) {
+      cons.push(`Ágio patrimonial elevado (P/VP ${input.pvp.toFixed(2)}x): o mercado está cobrando mais que o dobro do patrimônio líquido da empresa.`);
     }
   }
 
-  // PILAR 4: SAÚDE FINANCEIRA & RISCO DE DÍVIDA (0 a 20 pontos)
+  // --- PILAR 4: SAÚDE FINANCEIRA & RISCO DE DÍVIDA (0 a 20 pontos) ---
   if (input.category === "FII") {
     score += 15;
   } else {
     if (input.divida_liquida_ebitda <= 1.5 && input.divida_liquida_ebitda >= 0) {
       score += 15;
-      rationale.push(`Endividamento baixo e seguro (Dívida/EBITDA ${input.divida_liquida_ebitda.toFixed(1)}x)`);
+      pros.push(`Endividamento baixo e seguro (Dívida/EBITDA de ${input.divida_liquida_ebitda.toFixed(1)}x), proteção em cenários de juros altos.`);
     } else if (input.divida_liquida_ebitda <= 2.5) {
       score += 10;
-      rationale.push(`Endividamento sob controle dentro do limite de prudência`);
+      pros.push(`Alavancagem moderada dentro dos limites de prudência.`);
     } else if (input.divida_liquida_ebitda > 3.5) {
       score = Math.max(0, score - 15);
-      rationale.push(`Alerta de Risco: Dívida Líquida elevada (${input.divida_liquida_ebitda.toFixed(1)}x EBITDA)`);
+      cons.push(`Alerta de Alavancagem: Dívida líquida muito elevada (${input.divida_liquida_ebitda.toFixed(1)}x EBITDA), gerando despesas financeiras pesadas.`);
     }
 
     if (input.liquidez_corrente >= 1.3) {
       score += 5;
+      pros.push(`Liquidez corrente segura (${input.liquidez_corrente.toFixed(2)}x), folga para cumprir compromissos de curto prazo.`);
+    } else {
+      cons.push(`Liquidez de curto prazo justa (${input.liquidez_corrente.toFixed(2)}x).`);
     }
   }
 
-  // BÔNUS SETOR PERENE BEST (Luiz Barsi)
+  // --- SETOR PERENE BEST ---
   if (isBest) {
     score = Math.min(100, score + 5);
-    rationale.push(`Setor perene à prova de crises econômicas (Estratégia BEST)`);
+    pros.push(`Pertence aos Setores Perenes (Estratégia BEST de Luiz Barsi), serviços essenciais com demanda resiliente em qualquer crise.`);
+  } else {
+    cons.push(`Setor cíclico ou com concorrência acirrada (fora dos setores perenes BEST).`);
   }
 
   score = Math.min(100, Math.max(0, Math.round(score)));
 
   let signal: "FORTE COMPRA" | "COMPRA MODERADA" | "NEUTRO" | "ALTO RISCO" = "NEUTRO";
-  if (score >= 80) signal = "FORTE COMPRA";
-  else if (score >= 65) signal = "COMPRA MODERADA";
-  else if (score < 45) signal = "ALTO RISCO";
+  let verdict = "";
+
+  if (score >= 80) {
+    signal = "FORTE COMPRA";
+    verdict = `Excelente oportunidade de compra em valor e dividendos. O ativo preenche com folga os critérios de Benjamin Graham e Décio Bazin, oferecendo margem de segurança atrativa e solidez financeira.`;
+  } else if (score >= 65) {
+    signal = "COMPRA MODERADA";
+    verdict = `Empresa sólida e com fundamentos aprovados, porém com margem de segurança moderada ou preço próximo ao teto justo. Recomendada com compras fracionadas.`;
+  } else if (score < 45) {
+    signal = "ALTO RISCO";
+    verdict = `Alerta de Risco Fundamentalista: A ação está cara perante os lucros/patrimônio (acima do Preço Justo de Graham) e/ou entrega dividendos baixos perante o corte de Décio Bazin (ficando acima do Preço Teto). Não oferece margem de segurança para o investidor de longo prazo no preço atual.`;
+  } else {
+    signal = "NEUTRO";
+    verdict = `Ativo em patamar de preço neutro. Os pontos positivos equilibram os riscos, sem desconto evidente que justifique aporte agressivo no momento.`;
+  }
 
   return {
     score,
     signal,
-    rationale,
+    rationale: [...pros, ...cons],
+    pros,
+    cons,
+    verdict,
     graham_price: graham,
     bazin_price: bazin,
     graham_upside: grahamUpside,
@@ -206,7 +257,7 @@ export function calculateB3Score(input: {
 }
 
 // 1. LISTA INICIAL DE ATIVOS PADRÃO (OS 20 PILARES DA B3)
-export const INITIAL_B3_ASSETS: Omit<B3Stock, "score" | "signal" | "rationale" | "graham_price" | "bazin_price" | "graham_upside" | "bazin_upside" | "is_best_sector">[] = [
+export const INITIAL_B3_ASSETS: Omit<B3Stock, "score" | "signal" | "rationale" | "pros" | "cons" | "verdict" | "graham_price" | "bazin_price" | "graham_upside" | "bazin_upside" | "is_best_sector">[] = [
   { ticker: "BBAS3", name: "Banco do Brasil S.A.", sector: "Financeiro / Bancos", category: "AÇÃO", current_price: 27.80, change_24h: 0.72, dividend_yield: 10.4, dividend_12m: 2.89, pl: 4.1, pvp: 0.78, roe: 21.2, margem_liquida: 14.8, divida_liquida_ebitda: 0, liquidez_corrente: 1.2, lpa: 6.78, vpa: 35.64 },
   { ticker: "ITUB4", name: "Itaú Unibanco Holding PN", sector: "Financeiro / Bancos", category: "AÇÃO", current_price: 35.20, change_24h: 0.45, dividend_yield: 8.6, dividend_12m: 3.02, pl: 8.2, pvp: 1.62, roe: 21.8, margem_liquida: 22.4, divida_liquida_ebitda: 0, liquidez_corrente: 1.3, lpa: 4.29, vpa: 21.72 },
   { ticker: "BBDC4", name: "Banco Bradesco PN", sector: "Financeiro / Bancos", category: "AÇÃO", current_price: 14.65, change_24h: -0.34, dividend_yield: 6.8, dividend_12m: 0.99, pl: 9.8, pvp: 0.92, roe: 11.4, margem_liquida: 12.1, divida_liquida_ebitda: 0, liquidez_corrente: 1.2, lpa: 1.49, vpa: 15.92 },
@@ -230,10 +281,10 @@ export const INITIAL_B3_ASSETS: Omit<B3Stock, "score" | "signal" | "rationale" |
 ];
 
 // 2. UNIVERSO TOTAL DA BOLSA B3 PARA A LUPA DE BUSCA (QUALQUER ATIVO DO NUBANK / B3)
-export const B3_UNIVERSE_DIRECTORY: Omit<B3Stock, "score" | "signal" | "rationale" | "graham_price" | "bazin_price" | "graham_upside" | "bazin_upside" | "is_best_sector">[] = [
+export const B3_UNIVERSE_DIRECTORY: Omit<B3Stock, "score" | "signal" | "rationale" | "pros" | "cons" | "verdict" | "graham_price" | "bazin_price" | "graham_upside" | "bazin_upside" | "is_best_sector">[] = [
   ...INITIAL_B3_ASSETS,
 
-  // --- NOVAS AÇÕES SOLICITADAS & MAIS NEGOCIADAS NO NUBANK ---
+  // --- AÇÕES DO NUBANK E B3 ---
   { ticker: "SMFT3", name: "Smart Fit Escola de Ginástica e Dança", sector: "Consumo Cíclico / Academias", category: "AÇÃO", current_price: 22.80, change_24h: 0.40, dividend_yield: 3.5, dividend_12m: 0.80, pl: 14.8, pvp: 2.30, roe: 16.5, margem_liquida: 12.0, divida_liquida_ebitda: 1.4, liquidez_corrente: 1.5, lpa: 1.54, vpa: 9.91 },
   { ticker: "CMIG3", name: "Cemig Cia Energética de Minas Gerais ON", sector: "Energia Elétrica", category: "AÇÃO", current_price: 14.10, change_24h: 0.30, dividend_yield: 9.8, dividend_12m: 1.38, pl: 7.6, pvp: 1.42, roe: 19.8, margem_liquida: 16.2, divida_liquida_ebitda: 1.3, liquidez_corrente: 1.35, lpa: 1.85, vpa: 9.90 },
   { ticker: "CMIG4", name: "Cemig Cia Energética de Minas Gerais PN", sector: "Energia Elétrica", category: "AÇÃO", current_price: 10.40, change_24h: 0.48, dividend_yield: 11.2, dividend_12m: 1.16, pl: 5.6, pvp: 1.05, roe: 19.8, margem_liquida: 16.2, divida_liquida_ebitda: 1.3, liquidez_corrente: 1.35, lpa: 1.85, vpa: 9.90 },
