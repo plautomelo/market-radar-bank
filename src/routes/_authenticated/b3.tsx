@@ -203,10 +203,20 @@ function B3DividendosPage() {
     });
   }, [assets, tableFilter, selectedFilter]);
 
-  // Ativo Destaque da B3 (Alpha Pick: maior score e margem de segurança)
-  const topAlphaB3 = useMemo(() => {
-    if (assets.length === 0) return null;
-    return [...assets].sort((a, b) => b.score - a.score)[0];
+  // Top 5 Ações da B3 (ordenadas pelo score institucional de valor e proventos)
+  const top5Acoes = useMemo(() => {
+    return assets
+      .filter((a) => a.category === "AÇÃO")
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+  }, [assets]);
+
+  // Top 5 Fundos Imobiliários (FIIs) (ordenados pelo score de renda mensal e P/VP)
+  const top5FIIs = useMemo(() => {
+    return assets
+      .filter((a) => a.category === "FII")
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
   }, [assets]);
 
   // Dossiê Analítico Recalculado em Tempo Real (Evita dados desatualizados ou incompletos em cache)
@@ -407,53 +417,158 @@ function B3DividendosPage() {
         </div>
       </div>
 
-      {/* CARD DESTAQUE ALPHA DA B3 */}
-      {topAlphaB3 && (
-        <div className="relative overflow-hidden rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/40 via-card to-card p-5 sm:p-6 shadow-lg">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-mono font-bold text-emerald-400 border border-emerald-500/30">
-                  <Sparkles className="h-3 w-3" /> DESTAQUE ALPHA B3 & BARSI
-                </span>
-                <span className="text-xs font-mono text-muted-foreground">Setor Perene BEST</span>
+      {/* SHOWCASE INSTITUCIONAL: TOP 5 AÇÕES & TOP 5 FIIS (Padrão Radar Cripto) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* TOP 5 AÇÕES */}
+        <div className="rounded-2xl border border-emerald-500/25 bg-gradient-to-b from-emerald-950/20 via-card to-card p-5 shadow-lg space-y-4">
+          <div className="flex items-center justify-between border-b border-border/40 pb-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <div>
+                <h3 className="text-sm font-bold text-foreground uppercase tracking-wide font-mono flex items-center gap-2">
+                  Top 5 Ações Institucionais B3
+                  <span className="rounded bg-emerald-500/20 px-2 py-0.2 text-[10px] text-emerald-400 font-bold border border-emerald-500/30">
+                    GRAHAM & BAZIN
+                  </span>
+                </h3>
+                <p className="text-[11px] text-muted-foreground">
+                  Líderes em margem de segurança, setores perenes e geração de caixa
+                </p>
               </div>
-              <div className="flex flex-wrap items-baseline gap-3">
-                <h2 className="text-2xl font-bold text-foreground">
-                  {topAlphaB3.ticker} <span className="text-base font-normal text-muted-foreground">({topAlphaB3.name})</span>
-                </h2>
-                <span className="text-2xl font-bold font-mono text-emerald-400">
-                  R$ {topAlphaB3.current_price.toFixed(2)}
-                </span>
-                <span className="text-xs font-mono text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded">
-                  DY {topAlphaB3.dividend_yield.toFixed(1)}% a.a.
-                </span>
-              </div>
-              <p className="max-w-2xl text-xs text-muted-foreground sm:text-sm">
-                Empresa líder com múltiplos atrativos. Negocia com{" "}
-                <strong className="text-emerald-400">
-                  {topAlphaB3.bazin_upside > 0 ? `+${topAlphaB3.bazin_upside}%` : "0%"} de margem até o Preço Teto Bazin
-                </strong>{" "}
-                (R$ {topAlphaB3.bazin_price.toFixed(2)}) e Preço Justo Graham de R$ {topAlphaB3.graham_price.toFixed(2)}.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="rounded-xl border border-border/60 bg-background/80 p-3 text-center min-w-[100px]">
-                <div className="text-[10px] font-mono text-muted-foreground uppercase">Score Institucional</div>
-                <div className="text-xl font-bold font-mono text-emerald-400">{topAlphaB3.score}/100</div>
-              </div>
-              <Button
-                onClick={() => handleOpenDossier(topAlphaB3)}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold gap-1.5 h-11 px-5"
-              >
-                <PlusCircle className="h-4 w-4" />
-                Dossiê & Comprar
-              </Button>
             </div>
           </div>
+
+          <div className="space-y-2">
+            {top5Acoes.map((stock, idx) => (
+              <div
+                key={stock.ticker}
+                onClick={() => handleOpenDossier(stock)}
+                className="group flex items-center justify-between p-3 rounded-xl border border-border/60 bg-muted/20 hover:bg-emerald-500/5 hover:border-emerald-500/40 transition-all cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 font-bold font-mono text-xs text-emerald-400 border border-emerald-500/20">
+                    #{idx + 1}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono font-bold text-sm text-foreground group-hover:text-emerald-400 transition-colors">
+                        {stock.ticker}
+                      </span>
+                      {stock.is_best_sector && (
+                        <span className="rounded bg-emerald-500/15 text-emerald-400 text-[9px] font-mono px-1 py-0.2 font-bold" title="Setor Perene BEST">
+                          BEST
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground truncate max-w-[140px] sm:max-w-[200px]">
+                      {stock.name}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-right shrink-0 px-2">
+                  <div className="font-mono font-bold text-xs text-foreground">
+                    R$ {stock.current_price.toFixed(2)}
+                  </div>
+                  <div className="text-[11px] font-mono text-emerald-400 font-semibold">
+                    DY {stock.dividend_yield.toFixed(1)}%
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="text-center px-2 py-1 rounded-lg bg-background/80 border border-border/60 min-w-[55px]">
+                    <div className="text-[9px] font-mono text-muted-foreground uppercase">Score</div>
+                    <div className="text-xs font-bold font-mono text-emerald-400">{stock.score}</div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 w-8 p-0 text-muted-foreground group-hover:text-emerald-400"
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-      )}
+
+        {/* TOP 5 FUNDOS IMOBILIÁRIOS (FIIS) */}
+        <div className="rounded-2xl border border-purple-500/25 bg-gradient-to-b from-purple-950/20 via-card to-card p-5 shadow-lg space-y-4">
+          <div className="flex items-center justify-between border-b border-border/40 pb-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-500/15 text-purple-400 border border-purple-500/30">
+                <Building2 className="h-4 w-4" />
+              </span>
+              <div>
+                <h3 className="text-sm font-bold text-foreground uppercase tracking-wide font-mono flex items-center gap-2">
+                  Top 5 Fundos Imobiliários (FIIs)
+                  <span className="rounded bg-purple-500/20 px-2 py-0.2 text-[10px] text-purple-400 font-bold border border-purple-500/30">
+                    RENDA PASSIVA
+                  </span>
+                </h3>
+                <p className="text-[11px] text-muted-foreground">
+                  Maior fluxo de proventos mensais isentos e cotação descontada (P/VP)
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {top5FIIs.map((fii, idx) => (
+              <div
+                key={fii.ticker}
+                onClick={() => handleOpenDossier(fii)}
+                className="group flex items-center justify-between p-3 rounded-xl border border-border/60 bg-muted/20 hover:bg-purple-500/5 hover:border-purple-500/40 transition-all cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-purple-500/10 font-bold font-mono text-xs text-purple-400 border border-purple-500/20">
+                    #{idx + 1}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono font-bold text-sm text-foreground group-hover:text-purple-400 transition-colors">
+                        {fii.ticker}
+                      </span>
+                      <span className="rounded bg-purple-500/15 text-purple-400 text-[9px] font-mono px-1 py-0.2 font-bold">
+                        P/VP {fii.pvp.toFixed(2)}x
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-muted-foreground truncate max-w-[140px] sm:max-w-[200px]">
+                      {fii.name}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-right shrink-0 px-2">
+                  <div className="font-mono font-bold text-xs text-foreground">
+                    R$ {fii.current_price.toFixed(2)}
+                  </div>
+                  <div className="text-[11px] font-mono text-purple-400 font-semibold">
+                    DY {fii.dividend_yield.toFixed(1)}%
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="text-center px-2 py-1 rounded-lg bg-background/80 border border-border/60 min-w-[55px]">
+                    <div className="text-[9px] font-mono text-muted-foreground uppercase">Score</div>
+                    <div className="text-xs font-bold font-mono text-purple-400">{fii.score}</div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 w-8 p-0 text-muted-foreground group-hover:text-purple-400"
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
 
       {/* BARRA DE FILTROS E BUSCA NA TABELA */}
       <div className="space-y-3">
