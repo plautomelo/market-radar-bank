@@ -842,8 +842,8 @@ function B3DividendosPage() {
                   O que joga a favor (Prós):
                 </h4>
                 <ul className="mt-2.5 space-y-2 text-xs text-foreground/90">
-                  {selectedAsset.pros.length > 0 ? (
-                    selectedAsset.pros.map((p, idx) => (
+                  {(selectedAsset.pros ?? []).length > 0 ? (
+                    (selectedAsset.pros ?? []).map((p, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
                         <span>{p}</span>
@@ -864,8 +864,8 @@ function B3DividendosPage() {
                   Por que há cautela / Alertas (Contras):
                 </h4>
                 <ul className="mt-2.5 space-y-2 text-xs text-foreground/90">
-                  {selectedAsset.cons.length > 0 ? (
-                    selectedAsset.cons.map((c, idx) => (
+                  {(selectedAsset.cons ?? []).length > 0 ? (
+                    (selectedAsset.cons ?? []).map((c, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <AlertOctagon className="h-3.5 w-3.5 text-rose-400 shrink-0 mt-0.5" />
                         <span>{c}</span>
