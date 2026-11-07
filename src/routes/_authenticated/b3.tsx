@@ -71,13 +71,13 @@ function B3DividendosPage() {
   // Estado do modal de compra
   const [buyAmount, setBuyAmount] = useState<string>("");
   const [buyPrice, setBuyPrice] = useState<string>("");
-  const [buyDate, setBuyDate] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [buyDate, setBuyDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [isSaving, setIsSaving] = useState(false);
 
   // Inicializa dados e busca taxa Selic oficial
   useEffect(() => {
     syncCustomB3WithCloud().then(() => {
-      setAssets(getB3Assets());
+      setAssets(getB3Assets() ?? []);
     });
     fetchOfficialSelicRate().then((rate) => setSelicRate(rate));
   }, []);
@@ -97,7 +97,7 @@ function B3DividendosPage() {
       const rate = await fetchOfficialSelicRate();
       setSelicRate(rate);
       await syncCustomB3WithCloud();
-      setAssets(getB3Assets());
+      setAssets(getB3Assets() ?? []);
       toast.success("Indicadores e cotações da B3 atualizados!");
     } catch {
       toast.error("Erro ao atualizar cotações.");
@@ -148,7 +148,7 @@ function B3DividendosPage() {
   const handleImportAssetFromUniverse = (item: B3Stock) => {
     // 1. Salva na lista do usuário (localStorage + nuvem Supabase)
     saveCustomB3Asset(item);
-    setAssets(getB3Assets());
+    setAssets(getB3Assets() ?? []);
 
     // 2. Fecha o modal de busca e limpa o texto
     setIsSearchModalOpen(false);
@@ -200,7 +200,6 @@ function B3DividendosPage() {
         amount: qty,
         buyPriceUsd: prc / rate, // Normalizado para cálculo contábil multi-moeda
         buyCurrency: "BRL",
-        date: buyDate,
         boughtAt: buyDate,
       };
 
@@ -222,7 +221,7 @@ function B3DividendosPage() {
   // Remover ativo customizado da lista
   const handleRemoveCustom = (ticker: string) => {
     removeCustomB3Asset(ticker);
-    setAssets(getB3Assets());
+    setAssets(getB3Assets() ?? []);
     toast.info(`${ticker} removido da sua lista.`);
   };
 
@@ -842,8 +841,8 @@ function B3DividendosPage() {
                   O que joga a favor (Prós):
                 </h4>
                 <ul className="mt-2.5 space-y-2 text-xs text-foreground/90">
-                  {selectedAsset.pros.length > 0 ? (
-                    selectedAsset.pros.map((p, idx) => (
+                  {(selectedAsset.pros ?? []).length > 0 ? (
+                    (selectedAsset.pros ?? []).map((p, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
                         <span>{p}</span>
@@ -864,8 +863,8 @@ function B3DividendosPage() {
                   Por que há cautela / Alertas (Contras):
                 </h4>
                 <ul className="mt-2.5 space-y-2 text-xs text-foreground/90">
-                  {selectedAsset.cons.length > 0 ? (
-                    selectedAsset.cons.map((c, idx) => (
+                  {(selectedAsset.cons ?? []).length > 0 ? (
+                    (selectedAsset.cons ?? []).map((c, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <AlertOctagon className="h-3.5 w-3.5 text-rose-400 shrink-0 mt-0.5" />
                         <span>{c}</span>
