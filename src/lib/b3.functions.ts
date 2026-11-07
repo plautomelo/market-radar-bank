@@ -1,4 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { validateB3Tickers } from "./b3-tickers";
 
 export interface B3LiveMarketQuote {
   ticker: string;
@@ -11,14 +13,14 @@ export interface B3LiveMarketQuote {
 
 // Servidor de Extração e Validação em Tempo Real de Cotações da Bolsa B3
 export const fetchB3LiveQuotes = createServerFn({ method: "POST" })
-  .validator((tickers: string[]) => tickers)
+  .middleware([requireSupabaseAuth])
+  .validator((tickers: string[]) => validateB3Tickers(tickers))
   .handler(async ({ data: tickers }): Promise<Record<string, B3LiveMarketQuote>> => {
     const results: Record<string, B3LiveMarketQuote> = {};
     const now = new Date().toISOString();
 
-    const fetchSingle = async (ticker: string) => {
-      const cleanTicker = ticker.trim().toUpperCase();
-      const symbol = `${cleanTicker}.SA`;
+    const fetchSingle = async (cleanTicker: string) => {
+      const symbol = encodeURIComponent(`${cleanTicker}.SA`);
       try {
         const ctrl = new AbortController();
         const timeout = setTimeout(() => ctrl.abort(), 6000);
@@ -40,8 +42,8 @@ export const fetchB3LiveQuotes = createServerFn({ method: "POST" })
               ticker: cleanTicker,
               price: Number(meta.regularMarketPrice.toFixed(2)),
               change24h: Number((meta.regularMarketChangePercent ?? 0).toFixed(2)),
-              high52: meta.fiftyTwoWeekHigh ? Number(meta.fiftyTwoWeekHigh.toFixed(2)) : undefined,
-              low52: meta.fiftyTwoWeekLow ? Number(meta.fiftyTwoWeekLow.toFixed(2)) : undefined,
+              ...(meta.fiftyTwoWeekHigh ? { high52: Number(meta.fiftyTwoWeekHigh.toFixed(2)) } : {}),
+              ...(meta.fiftyTwoWeekLow ? { low52: Number(meta.fiftyTwoWeekLow.toFixed(2)) } : {}),
               updatedAt: now,
             };
           }
@@ -51,7 +53,6 @@ export const fetchB3LiveQuotes = createServerFn({ method: "POST" })
       }
     };
 
-    // Executa em lotes de 6 para manter excelente velocidade e não sofrer bloqueio
     for (let i = 0; i < tickers.length; i += 6) {
       const batch = tickers.slice(i, i + 6);
       await Promise.all(batch.map((t) => fetchSingle(t)));
