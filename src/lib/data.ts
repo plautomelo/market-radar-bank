@@ -104,7 +104,10 @@ export interface PortfolioPosition {
   amount: number;
   buyPriceUsd: number;
   boughtAt: string;
-  buyCurrency?: "USD" | "BRL";
+  // Campos opcionais de suporte a múltiplos mercados
+  buyCurrency?: "BRL" | "USD";
+  date?: string;
+  marketCategory?: "ACAO" | "FII" | "CRIPTO"; // categoria explícita definida pelo usuário
 }
 
 const STORAGE_KEY = "crypto_radar_portfolio_v1";
@@ -123,6 +126,9 @@ export function getStoredPortfolio(): PortfolioPosition[] {
       amount: Number(item.amount) || 0,
       buyPriceUsd: Number(item.buyPriceUsd) || 0,
       boughtAt: item.boughtAt ? String(item.boughtAt).slice(0, 10) : new Date().toISOString().slice(0, 10),
+      buyCurrency: item.buyCurrency || undefined,
+      date: item.date || undefined,
+      marketCategory: item.marketCategory || undefined,
     }));
   } catch {
     return [];
@@ -150,7 +156,7 @@ export async function syncPortfolioWithCloud(): Promise<PortfolioPosition[]> {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return localItems;
 
-    const cloudRaw = user.user_metadata?.["portfolio"];
+    const cloudRaw = user.user_metadata?.portfolio;
     const cloudItems: PortfolioPosition[] = Array.isArray(cloudRaw) ? cloudRaw : [];
 
     // Caso 1: Celular novo / cache limpo -> baixa da nuvem
