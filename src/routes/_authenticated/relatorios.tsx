@@ -23,6 +23,10 @@ import {
   Landmark,
   Radar,
   ShieldAlert,
+  Building2,
+  Coins,
+  BarChart3,
+  Filter,
 } from "lucide-react";
 import {
   fmtUsd,
@@ -48,6 +52,7 @@ export { getStoredPortfolio, saveStoredPortfolio, type PortfolioPosition };
 
 function CarteiraTermometroPage() {
   const [positions, setPositions] = useState<PortfolioPosition[]>([]);
+  const [categoryFilter, setCategoryFilter] = useState<"ALL" | "ACAO" | "FII" | "CRIPTO">("ALL");
   const userCur = useUserCurrency();
   const rate = getUsdToBrlRate();
 
@@ -117,7 +122,7 @@ function CarteiraTermometroPage() {
     } else {
       setEditBuyPrice(price > 0 ? String(price) : "");
     }
-    const cleanDate = pos.boughtAt ? String(pos.boughtAt).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const cleanDate = pos.boughtAt || pos.date ? String(pos.boughtAt || pos.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
     setEditBoughtAt(cleanDate);
   };
 
@@ -159,6 +164,7 @@ function CarteiraTermometroPage() {
           buyPriceUsd: finalPriceUsd,
           buyCurrency: editCurrency,
           boughtAt: editBoughtAt || p.boughtAt || new Date().toISOString().slice(0, 10),
+          date: editBoughtAt || p.date || new Date().toISOString().slice(0, 10),
         };
       }
       return p;
@@ -171,15 +177,44 @@ function CarteiraTermometroPage() {
     toast.success(`Compra de ${editingPosition?.symbol || "ativo"} atualizada com sucesso!`);
   };
 
-  // Cálculos consolidados da carteira (Multi-Mercado: B3 + Cripto)
+  // Cálculos consolidados da carteira (Multi-Mercado: B3 Ações + B3 FIIs + Cripto)
   const summary = useMemo(() => {
     let totalInvested = 0;
     let totalCurrentValue = 0;
+
+    let criptoInvested = 0;
+    let criptoCurrentValue = 0;
+    let criptoCount = 0;
+
+    let acoesInvested = 0;
+    let acoesCurrentValue = 0;
+    let acoesCount = 0;
+    let acoesWeightedDySum = 0;
+
+    let fiisInvested = 0;
+    let fiisCurrentValue = 0;
+    let fiisCount = 0;
+    let fiisWeightedDySum = 0;
 
     const rows = positions.map((p, pIdx) => {
       const symUpper = p.symbol ? p.symbol.toUpperCase() : "";
       const b3Asset = b3AssetsMap.get(symUpper) || b3AssetsMap.get(p.assetId?.toUpperCase());
       const isB3 = !!b3Asset || p.id?.startsWith("b3_") || p.buyCurrency === "BRL";
+
+      // Classificação precisa da categoria de investimento
+      let marketCategory: "ACAO" | "FII" | "CRIPTO" = "CRIPTO";
+      if (isB3) {
+        if (
+          b3Asset?.category === "FII" ||
+          symUpper.endsWith("11") ||
+          p.id?.startsWith("b3_fii_") ||
+          (p.name && /fii|fundo imob/i.test(p.name))
+        ) {
+          marketCategory = "FII";
+        } else {
+          marketCategory = "ACAO";
+        }
+      }
 
       // Normalização do preço de compra:
       // Se for ativo B3 e buyPriceUsd foi salvo sem dividir pelo rate (ex: 22.80 em vez de 22.80 / 5.50), normalizamos para USD base
@@ -210,6 +245,27 @@ function CarteiraTermometroPage() {
       totalInvested += invested;
       totalCurrentValue += currentValue;
 
+      // Segregação por classes de ativos
+      if (marketCategory === "CRIPTO") {
+        criptoInvested += invested;
+        criptoCurrentValue += currentValue;
+        criptoCount += 1;
+      } else if (marketCategory === "ACAO") {
+        acoesInvested += invested;
+        acoesCurrentValue += currentValue;
+        acoesCount += 1;
+        if (b3Asset?.dividend_yield) {
+          acoesWeightedDySum += b3Asset.dividend_yield * currentValue;
+        }
+      } else if (marketCategory === "FII") {
+        fiisInvested += invested;
+        fiisCurrentValue += currentValue;
+        fiisCount += 1;
+        if (b3Asset?.dividend_yield) {
+          fiisWeightedDySum += b3Asset.dividend_yield * currentValue;
+        }
+      }
+
       // TERMÔMETRO ESTRATÉGICO
       let thermometer: {
         signal: string;
@@ -219,7 +275,7 @@ function CarteiraTermometroPage() {
       };
 
       if (isB3 && b3Asset) {
-        // Lógica do Termômetro para Ações da B3
+        // Lógica do Termômetro para Ativos da B3 (Ações e FIIs)
         if (b3Asset.signal === "FORTE COMPRA") {
           thermometer = {
             signal: "OPORTUNIDADE DE OURO B3",
@@ -303,6 +359,7 @@ function CarteiraTermometroPage() {
         ...p,
         _idx: pIdx,
         isB3,
+        marketCategory,
         b3Asset,
         currentPrice: currentPriceUsd,
         invested,
@@ -316,8 +373,60 @@ function CarteiraTermometroPage() {
     const totalPnlUsd = totalCurrentValue - totalInvested;
     const totalPnlPct = totalInvested > 0 ? (totalPnlUsd / totalInvested) * 100 : 0;
 
-    return { rows, totalInvested, totalCurrentValue, totalPnlUsd, totalPnlPct };
+    const criptoPnlUsd = criptoCurrentValue - criptoInvested;
+    const criptoPnlPct = criptoInvested > 0 ? (criptoPnlUsd / criptoInvested) * 100 : 0;
+    const criptoShare = totalCurrentValue > 0 ? (criptoCurrentValue / totalCurrentValue) * 100 : 0;
+
+    const acoesPnlUsd = acoesCurrentValue - acoesInvested;
+    const acoesPnlPct = acoesInvested > 0 ? (acoesPnlUsd / acoesInvested) * 100 : 0;
+    const acoesShare = totalCurrentValue > 0 ? (acoesCurrentValue / totalCurrentValue) * 100 : 0;
+    const acoesAvgDy = acoesCurrentValue > 0 ? acoesWeightedDySum / acoesCurrentValue : 0;
+
+    const fiisPnlUsd = fiisCurrentValue - fiisInvested;
+    const fiisPnlPct = fiisInvested > 0 ? (fiisPnlUsd / fiisInvested) * 100 : 0;
+    const fiisShare = totalCurrentValue > 0 ? (fiisCurrentValue / totalCurrentValue) * 100 : 0;
+    const fiisAvgDy = fiisCurrentValue > 0 ? fiisWeightedDySum / fiisCurrentValue : 0;
+
+    return {
+      rows,
+      totalInvested,
+      totalCurrentValue,
+      totalPnlUsd,
+      totalPnlPct,
+      cripto: {
+        invested: criptoInvested,
+        currentValue: criptoCurrentValue,
+        pnlUsd: criptoPnlUsd,
+        pnlPct: criptoPnlPct,
+        count: criptoCount,
+        sharePct: criptoShare,
+      },
+      acoes: {
+        invested: acoesInvested,
+        currentValue: acoesCurrentValue,
+        pnlUsd: acoesPnlUsd,
+        pnlPct: acoesPnlPct,
+        count: acoesCount,
+        sharePct: acoesShare,
+        avgDy: acoesAvgDy,
+      },
+      fiis: {
+        invested: fiisInvested,
+        currentValue: fiisCurrentValue,
+        pnlUsd: fiisPnlUsd,
+        pnlPct: fiisPnlPct,
+        count: fiisCount,
+        sharePct: fiisShare,
+        avgDy: fiisAvgDy,
+      },
+    };
   }, [positions, latestMarket, b3AssetsMap, rate]);
+
+  // Filtro dinâmico das linhas da tabela
+  const displayedRows = useMemo(() => {
+    if (categoryFilter === "ALL") return summary.rows;
+    return summary.rows.filter((r) => r.marketCategory === categoryFilter);
+  }, [summary.rows, categoryFilter]);
 
   function bazinUpsideText(asset: B3Stock): string {
     return asset.graham_price > 0 ? asset.graham_price.toFixed(2) : asset.current_price.toFixed(2);
@@ -364,47 +473,337 @@ function CarteiraTermometroPage() {
         </div>
       </header>
 
-      {/* Cards de Métricas do Portfólio */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
-          <span className="text-xs text-neutral-400 uppercase tracking-wider font-mono">Valor Investido Total</span>
-          <div className="mt-2 text-2xl font-bold text-white font-mono">
-            {fmtUsd(summary.totalInvested)}
+      {/* 1. PAINEL CONSOLIDADO: PATRIMÔNIO TOTAL E ALOCAÇÃO VISUAL */}
+      <div className="rounded-2xl border border-neutral-800 bg-gradient-to-br from-neutral-900/90 via-neutral-900/50 to-neutral-950 p-5 shadow-lg space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-neutral-800/80 pb-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <PieChart className="h-3.5 w-3.5" />
+              </span>
+              <span className="text-xs font-mono uppercase font-bold tracking-wider text-neutral-400">
+                Patrimônio Geral Consolidado
+              </span>
+              <span className="rounded-full bg-neutral-800 px-2 py-0.5 text-[10px] font-mono text-neutral-300">
+                {positions.length} posição(ões)
+              </span>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-3 pt-1">
+              <span className="text-3xl sm:text-4xl font-extrabold font-mono text-white tracking-tight">
+                {fmtUsd(summary.totalCurrentValue)}
+              </span>
+              <div
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold font-mono border ${
+                  summary.totalPnlUsd >= 0
+                    ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/25"
+                    : "bg-red-500/10 text-red-400 border-red-500/25"
+                }`}
+              >
+                {summary.totalPnlUsd >= 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
+                {summary.totalPnlPct >= 0 ? "+" : ""}
+                {summary.totalPnlPct.toFixed(2)}% ({fmtUsd(summary.totalPnlUsd)})
+              </div>
+            </div>
           </div>
-          <p className="text-xs text-neutral-500 mt-1">{positions.length} posição(ões) registrada(s)</p>
+
+          <div className="grid grid-cols-2 sm:grid-cols-2 gap-3 sm:gap-6 bg-neutral-950/60 rounded-xl p-3 border border-neutral-800/60 font-mono">
+            <div>
+              <span className="text-[11px] uppercase tracking-wider text-neutral-400 block">Total Investido</span>
+              <span className="text-base sm:text-lg font-bold text-neutral-200">
+                {fmtUsd(summary.totalInvested)}
+              </span>
+            </div>
+            <div>
+              <span className="text-[11px] uppercase tracking-wider text-neutral-400 block">Retorno Líquido</span>
+              <span
+                className={`text-base sm:text-lg font-bold ${
+                  summary.totalPnlUsd >= 0 ? "text-emerald-400" : "text-red-400"
+                }`}
+              >
+                {fmtUsd(summary.totalPnlUsd)}
+              </span>
+            </div>
+          </div>
         </div>
 
-        <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
-          <span className="text-xs text-neutral-400 uppercase tracking-wider font-mono">Patrimônio Atual</span>
-          <div className="mt-2 text-2xl font-bold text-white font-mono">
-            {fmtUsd(summary.totalCurrentValue)}
+        {/* BARRA DE DISTRIBUIÇÃO E ALOCAÇÃO DE CAPITAL */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs font-mono text-neutral-400">
+            <span className="flex items-center gap-1.5 text-neutral-300 font-semibold">
+              <BarChart3 className="h-3.5 w-3.5 text-emerald-400" />
+              Distribuição da Carteira por Mercados:
+            </span>
+            <span>
+              {summary.totalCurrentValue > 0
+                ? "Baseado no valor atual a mercado"
+                : "Aguardando aportes para cálculo percentual"}
+            </span>
           </div>
-          <p className="text-xs text-neutral-500 mt-1">Cotações da B3 e Cripto ao vivo</p>
+
+          {/* Barra segmentada */}
+          <div className="h-2.5 w-full rounded-full bg-neutral-800 overflow-hidden flex">
+            {summary.acoes.sharePct > 0 && (
+              <div
+                style={{ width: `${summary.acoes.sharePct}%` }}
+                className="bg-emerald-500 h-full transition-all duration-500"
+                title={`Ações B3: ${summary.acoes.sharePct.toFixed(1)}%`}
+              />
+            )}
+            {summary.fiis.sharePct > 0 && (
+              <div
+                style={{ width: `${summary.fiis.sharePct}%` }}
+                className="bg-amber-400 h-full transition-all duration-500"
+                title={`FIIs B3: ${summary.fiis.sharePct.toFixed(1)}%`}
+              />
+            )}
+            {summary.cripto.sharePct > 0 && (
+              <div
+                style={{ width: `${summary.cripto.sharePct}%` }}
+                className="bg-primary h-full transition-all duration-500"
+                title={`Cripto: ${summary.cripto.sharePct.toFixed(1)}%`}
+              />
+            )}
+          </div>
+
+          {/* Legenda dos percentuais */}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs font-mono">
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+              <span className="text-neutral-300 font-semibold">Ações B3:</span>
+              <span className="text-emerald-400 font-bold">{summary.acoes.sharePct.toFixed(1)}%</span>
+              <span className="text-neutral-500">({fmtUsd(summary.acoes.currentValue)})</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+              <span className="text-neutral-300 font-semibold">FIIs B3:</span>
+              <span className="text-amber-400 font-bold">{summary.fiis.sharePct.toFixed(1)}%</span>
+              <span className="text-neutral-500">({fmtUsd(summary.fiis.currentValue)})</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-primary" />
+              <span className="text-neutral-300 font-semibold">Cripto:</span>
+              <span className="text-primary font-bold">{summary.cripto.sharePct.toFixed(1)}%</span>
+              <span className="text-neutral-500">({fmtUsd(summary.cripto.currentValue)})</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. OS 3 CARDS SEPARADOS POR MERCADO */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* CARD B3 - AÇÕES */}
+        <div className="rounded-xl border border-emerald-500/25 bg-neutral-900/70 p-4 space-y-3 relative overflow-hidden group hover:border-emerald-500/40 transition">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400" />
+          
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <Landmark className="h-4 w-4" />
+              </span>
+              <div>
+                <h3 className="text-sm font-bold text-white tracking-wide">B3 • AÇÕES</h3>
+                <span className="text-[10px] text-neutral-400 font-mono block">Bolsa de Valores do Brasil</span>
+              </div>
+            </div>
+            <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-emerald-400">
+              {summary.acoes.count} {summary.acoes.count === 1 ? "ação" : "ações"}
+            </span>
+          </div>
+
+          <div className="space-y-1 pt-1">
+            <span className="text-[11px] uppercase tracking-wider text-neutral-400 font-mono">Patrimônio em Ações</span>
+            <div className="text-2xl font-bold font-mono text-white">
+              {fmtUsd(summary.acoes.currentValue)}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-neutral-800/80 font-mono text-xs">
+            <div>
+              <span className="text-[10px] uppercase text-neutral-500 block">Total Investido</span>
+              <span className="font-semibold text-neutral-300">{fmtUsd(summary.acoes.invested)}</span>
+            </div>
+            <div>
+              <span className="text-[10px] uppercase text-neutral-500 block">Retorno (P&L)</span>
+              <span
+                className={`font-bold flex items-center gap-0.5 ${
+                  summary.acoes.pnlUsd >= 0 ? "text-emerald-400" : "text-red-400"
+                }`}
+              >
+                {summary.acoes.pnlUsd >= 0 ? "+" : ""}
+                {fmtUsd(summary.acoes.pnlUsd)} ({summary.acoes.pnlPct >= 0 ? "+" : ""}{summary.acoes.pnlPct.toFixed(1)}%)
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] font-mono text-neutral-400 pt-1 border-t border-neutral-800/60">
+            <span>Alocação: <strong className="text-emerald-400">{summary.acoes.sharePct.toFixed(1)}%</strong></span>
+            {summary.acoes.avgDy > 0 && (
+              <span className="text-neutral-300 font-semibold">DY Médio: {summary.acoes.avgDy.toFixed(1)}% a.a.</span>
+            )}
+          </div>
         </div>
 
-        <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
-          <span className="text-xs text-neutral-400 uppercase tracking-wider font-mono">Resultado (P&L Líquido)</span>
-          <div
-            className={`mt-2 text-2xl font-bold font-mono flex items-center gap-1 ${
-              summary.totalPnlUsd >= 0 ? "text-emerald-400" : "text-red-400"
-            }`}
-          >
-            {summary.totalPnlUsd >= 0 ? <ArrowUpRight className="h-5 w-5" /> : <ArrowDownRight className="h-5 w-5" />}
-            {fmtUsd(summary.totalPnlUsd)}
+        {/* CARD B3 - FIIS */}
+        <div className="rounded-xl border border-amber-500/25 bg-neutral-900/70 p-4 space-y-3 relative overflow-hidden group hover:border-amber-500/40 transition">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 to-yellow-400" />
+          
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                <Building2 className="h-4 w-4" />
+              </span>
+              <div>
+                <h3 className="text-sm font-bold text-white tracking-wide">B3 • FIIS</h3>
+                <span className="text-[10px] text-neutral-400 font-mono block">Fundos Imobiliários & Renda Passiva</span>
+              </div>
+            </div>
+            <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-amber-400">
+              {summary.fiis.count} {summary.fiis.count === 1 ? "fundo" : "fundos"}
+            </span>
           </div>
-          <p className="text-xs text-neutral-500 mt-1">Lucro / Prejuízo da carteira</p>
+
+          <div className="space-y-1 pt-1">
+            <span className="text-[11px] uppercase tracking-wider text-neutral-400 font-mono">Patrimônio em FIIs</span>
+            <div className="text-2xl font-bold font-mono text-white">
+              {fmtUsd(summary.fiis.currentValue)}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-neutral-800/80 font-mono text-xs">
+            <div>
+              <span className="text-[10px] uppercase text-neutral-500 block">Total Investido</span>
+              <span className="font-semibold text-neutral-300">{fmtUsd(summary.fiis.invested)}</span>
+            </div>
+            <div>
+              <span className="text-[10px] uppercase text-neutral-500 block">Retorno (P&L)</span>
+              <span
+                className={`font-bold flex items-center gap-0.5 ${
+                  summary.fiis.pnlUsd >= 0 ? "text-amber-400" : "text-red-400"
+                }`}
+              >
+                {summary.fiis.pnlUsd >= 0 ? "+" : ""}
+                {fmtUsd(summary.fiis.pnlUsd)} ({summary.fiis.pnlPct >= 0 ? "+" : ""}{summary.fiis.pnlPct.toFixed(1)}%)
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] font-mono text-neutral-400 pt-1 border-t border-neutral-800/60">
+            <span>Alocação: <strong className="text-amber-400">{summary.fiis.sharePct.toFixed(1)}%</strong></span>
+            {summary.fiis.avgDy > 0 ? (
+              <span className="text-amber-300 font-semibold">DY Isento: ~{summary.fiis.avgDy.toFixed(1)}% a.a.</span>
+            ) : (
+              <span className="text-neutral-500">Proventos Mensais</span>
+            )}
+          </div>
         </div>
 
-        <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
-          <span className="text-xs text-neutral-400 uppercase tracking-wider font-mono">Rentabilidade Percentual</span>
-          <div
-            className={`mt-2 text-2xl font-bold font-mono ${
-              summary.totalPnlPct >= 0 ? "text-emerald-400" : "text-red-400"
-            }`}
-          >
-            {summary.totalPnlPct >= 0 ? "+" : ""}{summary.totalPnlPct.toFixed(2)}%
+        {/* CARD CRIPTO */}
+        <div className="rounded-xl border border-primary/25 bg-neutral-900/70 p-4 space-y-3 relative overflow-hidden group hover:border-primary/40 transition">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-primary to-cyan-400" />
+          
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 text-primary border border-primary/30">
+                <Coins className="h-4 w-4" />
+              </span>
+              <div>
+                <h3 className="text-sm font-bold text-white tracking-wide">MERCADO CRIPTO</h3>
+                <span className="text-[10px] text-neutral-400 font-mono block">Ativos Digitais & Assimetria 24/7</span>
+              </div>
+            </div>
+            <span className="rounded-full bg-primary/15 border border-primary/30 px-2 py-0.5 text-[10px] font-mono font-bold text-primary">
+              {summary.cripto.count} {summary.cripto.count === 1 ? "ativo" : "ativos"}
+            </span>
           </div>
-          <p className="text-xs text-neutral-500 mt-1">Retorno sobre o capital investido</p>
+
+          <div className="space-y-1 pt-1">
+            <span className="text-[11px] uppercase tracking-wider text-neutral-400 font-mono">Patrimônio Cripto</span>
+            <div className="text-2xl font-bold font-mono text-white">
+              {fmtUsd(summary.cripto.currentValue)}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-neutral-800/80 font-mono text-xs">
+            <div>
+              <span className="text-[10px] uppercase text-neutral-500 block">Total Investido</span>
+              <span className="font-semibold text-neutral-300">{fmtUsd(summary.cripto.invested)}</span>
+            </div>
+            <div>
+              <span className="text-[10px] uppercase text-neutral-500 block">Retorno (P&L)</span>
+              <span
+                className={`font-bold flex items-center gap-0.5 ${
+                  summary.cripto.pnlUsd >= 0 ? "text-emerald-400" : "text-red-400"
+                }`}
+              >
+                {summary.cripto.pnlUsd >= 0 ? "+" : ""}
+                {fmtUsd(summary.cripto.pnlUsd)} ({summary.cripto.pnlPct >= 0 ? "+" : ""}{summary.cripto.pnlPct.toFixed(1)}%)
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] font-mono text-neutral-400 pt-1 border-t border-neutral-800/60">
+            <span>Alocação: <strong className="text-primary">{summary.cripto.sharePct.toFixed(1)}%</strong></span>
+            <span className="text-neutral-400">Liquidez Global</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. FILTROS RÁPIDOS DA TABELA DE ATIVOS */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2">
+        <div className="flex items-center gap-2">
+          <Filter className="h-4 w-4 text-neutral-400" />
+          <span className="text-xs font-mono uppercase text-neutral-400 font-semibold">Filtrar Ativos:</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              onClick={() => setCategoryFilter("ALL")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition font-mono ${
+                categoryFilter === "ALL"
+                  ? "bg-white text-black shadow-sm"
+                  : "bg-neutral-800 text-neutral-400 hover:text-white hover:bg-neutral-700"
+              }`}
+            >
+              Todos ({summary.rows.length})
+            </button>
+            <button
+              onClick={() => setCategoryFilter("ACAO")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition font-mono flex items-center gap-1.5 ${
+                categoryFilter === "ACAO"
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "bg-neutral-800 text-neutral-400 hover:text-emerald-300 hover:bg-neutral-700"
+              }`}
+            >
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              Ações B3 ({summary.acoes.count})
+            </button>
+            <button
+              onClick={() => setCategoryFilter("FII")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition font-mono flex items-center gap-1.5 ${
+                categoryFilter === "FII"
+                  ? "bg-amber-600 text-white shadow-sm"
+                  : "bg-neutral-800 text-neutral-400 hover:text-amber-300 hover:bg-neutral-700"
+              }`}
+            >
+              <span className="h-2 w-2 rounded-full bg-amber-400" />
+              FIIs B3 ({summary.fiis.count})
+            </button>
+            <button
+              onClick={() => setCategoryFilter("CRIPTO")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition font-mono flex items-center gap-1.5 ${
+                categoryFilter === "CRIPTO"
+                  ? "bg-primary text-white shadow-sm"
+                  : "bg-neutral-800 text-neutral-400 hover:text-primary hover:bg-neutral-700"
+              }`}
+            >
+              <span className="h-2 w-2 rounded-full bg-primary" />
+              Cripto ({summary.cripto.count})
+            </button>
+          </div>
+        </div>
+
+        <div className="text-xs text-neutral-500 font-mono">
+          Exibindo {displayedRows.length} de {summary.rows.length} posições
         </div>
       </div>
 
@@ -452,8 +851,26 @@ function CarteiraTermometroPage() {
                     </div>
                   </td>
                 </tr>
+              ) : displayedRows.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-12 text-center text-neutral-400">
+                    <div className="max-w-xs mx-auto space-y-2">
+                      <Filter className="mx-auto h-8 w-8 text-neutral-600" />
+                      <p className="text-sm font-semibold text-white">Nenhum ativo nesta categoria</p>
+                      <p className="text-xs text-neutral-500">
+                        Você ainda não possui ativos registrados sob este filtro.
+                      </p>
+                      <button
+                        onClick={() => setCategoryFilter("ALL")}
+                        className="mt-2 text-xs text-emerald-400 hover:underline font-mono"
+                      >
+                        Ver todas as posições ({summary.rows.length})
+                      </button>
+                    </div>
+                  </td>
+                </tr>
               ) : (
-                summary.rows.map((row) => (
+                displayedRows.map((row) => (
                   <tr key={row.id} className="hover:bg-neutral-800/40 transition">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1.5 font-semibold text-white">
@@ -461,7 +878,7 @@ function CarteiraTermometroPage() {
                         {/* Link externo inteligente: Status Invest para B3, CoinGecko para Cripto */}
                         {row.isB3 ? (
                           <a
-                            href={`https://statusinvest.com.br/${row.b3Asset?.category === "FII" ? "fundos-imobiliarios" : "acoes"}/${row.symbol.toLowerCase()}`}
+                            href={`https://statusinvest.com.br/${row.marketCategory === "FII" ? "fundos-imobiliarios" : "acoes"}/${row.symbol.toLowerCase()}`}
                             target="_blank"
                             rel="noreferrer"
                             className="text-neutral-500 hover:text-emerald-400 transition"
@@ -483,12 +900,16 @@ function CarteiraTermometroPage() {
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         <span className="text-xs text-neutral-400 font-mono font-bold">{row.symbol}</span>
-                        {row.isB3 ? (
-                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.2 text-[9px] font-bold text-emerald-400 border border-emerald-500/20">
-                            B3
+                        {row.marketCategory === "FII" ? (
+                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-400 border border-amber-500/30">
+                            FII B3
+                          </span>
+                        ) : row.marketCategory === "ACAO" ? (
+                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-400 border border-emerald-500/30">
+                            AÇÃO B3
                           </span>
                         ) : (
-                          <span className="rounded bg-primary/15 px-1.5 py-0.2 text-[9px] font-bold text-primary border border-primary/20">
+                          <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[9px] font-bold text-primary border border-primary/20">
                             CRIPTO
                           </span>
                         )}
