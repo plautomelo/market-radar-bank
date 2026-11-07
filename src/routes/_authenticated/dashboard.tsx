@@ -34,7 +34,7 @@ import {
   YAxis,
 } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
-import { fmtUsd, fmtPct, useUserCurrency, getUsdToBrlRate, getCoinGeckoUrl, getStoredPortfolio, PortfolioPosition } from "@/lib/data";
+import { fmtUsd, fmtPct, useUserCurrency, getUsdToBrlRate, getCoinGeckoUrl, getStoredPortfolio, PortfolioPosition, syncPortfolioWithCloud } from "@/lib/data";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
 import { Button } from "@/components/ui/button";
 
@@ -74,7 +74,7 @@ function Dashboard() {
   const rate = getUsdToBrlRate();
 
   useEffect(() => {
-    setPositions(getStoredPortfolio());
+    syncPortfolioWithCloud().then((items) => setPositions(items));
   }, []);
 
   // Busca dados unificados de ativos e cotações da CoinGecko
