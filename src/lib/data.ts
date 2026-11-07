@@ -131,6 +131,55 @@ export function getStoredPortfolio(): PortfolioPosition[] {
 export function saveStoredPortfolio(items: PortfolioPosition[]) {
   if (typeof window === "undefined") return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  try {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user) {
+        supabase.auth.updateUser({
+          data: { portfolio: items }
+        }).catch((e) => console.warn("Supabase portfolio sync warning:", e));
+      }
+    }).catch(() => {});
+  } catch {}
+}
+
+export async function syncPortfolioWithCloud(): Promise<PortfolioPosition[]> {
+  if (typeof window === "undefined") return [];
+  const localItems = getStoredPortfolio();
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return localItems;
+
+    const cloudRaw = user.user_metadata?.portfolio;
+    const cloudItems: PortfolioPosition[] = Array.isArray(cloudRaw) ? cloudRaw : [];
+
+    // Caso 1: Celular novo / cache limpo -> baixa da nuvem
+    if (localItems.length === 0 && cloudItems.length > 0) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cloudItems));
+      return cloudItems;
+    }
+
+    // Caso 2: Compras feitas no Desktop antes da nuvem -> sobe para a nuvem
+    if (localItems.length > 0 && cloudItems.length === 0) {
+      await supabase.auth.updateUser({ data: { portfolio: localItems } });
+      return localItems;
+    }
+
+    // Caso 3: Ambos possuem compras -> mescla por id para não perder dados
+    if (cloudItems.length > 0 && localItems.length > 0) {
+      const mergedMap = new Map<string, PortfolioPosition>();
+      cloudItems.forEach((c) => mergedMap.set(c.id, c));
+      localItems.forEach((l) => mergedMap.set(l.id, l));
+      const merged = Array.from(mergedMap.values());
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      if (merged.length !== cloudItems.length) {
+        await supabase.auth.updateUser({ data: { portfolio: merged } });
+      }
+      return merged;
+    }
+  } catch (err) {
+    console.warn("Sync portfolio with cloud failed:", err);
+  }
+  return localItems;
 }
 
 const KNOWN_COINGECKO_SLUGS: Record<string, string> = {
