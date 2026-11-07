@@ -52,7 +52,7 @@ function B3DividendosPage() {
   // Estado do modal de compra
   const [buyAmount, setBuyAmount] = useState<string>("");
   const [buyPrice, setBuyPrice] = useState<string>("");
-  const [buyDate, setBuyDate] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [buyDate, setBuyDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [isSaving, setIsSaving] = useState(false);
 
   // Inicializa dados e busca taxa Selic oficial
@@ -142,7 +142,7 @@ function B3DividendosPage() {
         amount: qty,
         buyPriceUsd: prc, // Armazena o valor informado em R$
         buyCurrency: "BRL",
-        date: buyDate,
+        boughtAt: buyDate,
       };
 
       const updated = [newPos, ...currentList];

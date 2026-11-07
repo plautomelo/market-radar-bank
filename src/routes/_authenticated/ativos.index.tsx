@@ -72,7 +72,7 @@ function RadarRecomendacoesPage() {
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
 
   const { data: rawData, isLoading } = useQuery({
-    queryKey: ["radar_unified_data_v3"],
+    queryKey: ["radar_assets_page_v4"],
     queryFn: async () => {
       const [assetsRes, obsRes, profilesRes, reposRes, linksRes, issuesRes] = await Promise.all([
         supabase.from("assets").select("id, name, symbol, slug, networks(name)").order("symbol"),
@@ -98,31 +98,31 @@ function RadarRecomendacoesPage() {
     if (!rawData) return [];
 
     const obsMap = new Map<string, any>();
-    rawData.observations.forEach((o) => {
+    (rawData.observations ?? []).forEach((o) => {
       if (o.asset_id && !obsMap.has(o.asset_id)) {
         obsMap.set(o.asset_id, o);
       }
     });
 
     const profilesMap = new Map<string, any>();
-    rawData.profiles.forEach((p) => {
+    (rawData.profiles ?? []).forEach((p) => {
       if (p.asset_id) profilesMap.set(p.asset_id, p);
     });
 
     const reposMap = new Map<string, any>();
-    rawData.repos.forEach((r) => {
+    (rawData.repos ?? []).forEach((r) => {
       if (r.asset_id) reposMap.set(r.asset_id, r);
     });
 
     const tvlMap = new Map<string, number>();
-    rawData.links.forEach((l: any) => {
+    (rawData.links ?? []).forEach((l: any) => {
       if (l.asset_id && l.protocols?.tvl_usd) {
         tvlMap.set(l.asset_id, (tvlMap.get(l.asset_id) || 0) + Number(l.protocols.tvl_usd));
       }
     });
 
     const issuesMap = new Map<string, number>();
-    rawData.issues.forEach((i: any) => {
+    (rawData.issues ?? []).forEach((i: any) => {
       if (i.entity_id && i.resolution_status === "open") {
         issuesMap.set(i.entity_id, (issuesMap.get(i.entity_id) || 0) + 1);
       }
