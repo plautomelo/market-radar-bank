@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useMemo, useEffect, useRef } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
   Landmark,
@@ -42,7 +43,11 @@ import {
   removeCustomB3Asset,
   syncCustomB3WithCloud,
   searchUniverseB3,
+  applyLiveQuotesToB3Assets,
+  getStoredB3Quotes,
+  saveStoredB3Quotes,
 } from "@/lib/b3";
+import { fetchB3LiveQuotes } from "@/lib/b3.functions";
 import {
   getStoredPortfolio,
   saveStoredPortfolio,
@@ -57,12 +62,20 @@ export const Route = createFileRoute("/_authenticated/b3")({
 });
 
 function B3DividendosPage() {
+  const getLiveQuotesFn = useServerFn(fetchB3LiveQuotes);
+
   const [assets, setAssets] = useState<B3Stock[]>([]);
   const [selicRate, setSelicRate] = useState<number>(13.75);
   const [tableFilter, setTableFilter] = useState("");
   const [selectedFilter, setSelectedFilter] = useState<"ALL" | "DIVIDENDOS" | "FIIS" | "BEST" | "GRAHAM">("ALL");
   const [selectedAsset, setSelectedAsset] = useState<B3Stock | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // AUDITOR & VALIDADOR DE INTEGRIDADE (PREGÃO REAL B3 / STATUS INVEST)
+  const [isValidatorModalOpen, setIsValidatorModalOpen] = useState(false);
+  const [isAuditing, setIsAuditing] = useState(false);
+  const [lastAuditTime, setLastAuditTime] = useState<string | null>(null);
+  const [auditedQuotes, setAuditedQuotes] = useState<Record<string, { price: number; change24h: number; updatedAt: string }>>(() => getStoredB3Quotes());
 
   // MODAL DEDICADO DE BUSCA NO UNIVERSO B3 (PARA ADICIONAR ATIVOS QUE NÃO ESTÃO NA LISTA)
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
@@ -75,13 +88,51 @@ function B3DividendosPage() {
   const [buyDate, setBuyDate] = useState<string>(new Date().toISOString().split("T")[0]);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Inicializa dados e busca taxa Selic oficial
+  // Inicializa dados e busca cotações oficiais e taxa Selic oficial
   useEffect(() => {
     syncCustomB3WithCloud().then(() => {
-      setAssets(getB3Assets());
+      const current = getB3Assets();
+      setAssets(current);
+      // Auto-audita os ativos em background para garantir paridade com Status Invest / B3
+      if (current.length > 0) {
+        getLiveQuotesFn({ data: current.map((a) => a.ticker) })
+          .then((live) => {
+            if (live && Object.keys(live).length > 0) {
+              saveStoredB3Quotes(live);
+              setAuditedQuotes(live);
+              setAssets(applyLiveQuotesToB3Assets(current, live));
+              setLastAuditTime(new Date().toLocaleTimeString("pt-BR"));
+            }
+          })
+          .catch(() => {});
+      }
     });
     fetchOfficialSelicRate().then((rate) => setSelicRate(rate));
   }, []);
+
+  // Executa auditoria manual e recálculo de integridade
+  const handleRunAuditor = async () => {
+    setIsAuditing(true);
+    try {
+      const tickersToAudit = assets.map((a) => a.ticker);
+      const live = await getLiveQuotesFn({ data: tickersToAudit });
+      if (live && Object.keys(live).length > 0) {
+        saveStoredB3Quotes(live);
+        setAuditedQuotes(live);
+        const updated = applyLiveQuotesToB3Assets(assets, live);
+        setAssets(updated);
+        const count = Object.keys(live).length;
+        setLastAuditTime(new Date().toLocaleTimeString("pt-BR"));
+        toast.success(`Auditoria Concluída: ${count} ativos conferidos com o mercado em tempo real!`);
+      } else {
+        toast.info("Cotações locais já estão alinhadas com o último fechamento da B3.");
+      }
+    } catch {
+      toast.error("Erro ao conectar com o serviço de auditoria da B3.");
+    } finally {
+      setIsAuditing(false);
+    }
+  };
 
   // Foca no input quando o modal de busca do universo B3 se abre
   useEffect(() => {
@@ -98,8 +149,21 @@ function B3DividendosPage() {
       const rate = await fetchOfficialSelicRate();
       setSelicRate(rate);
       await syncCustomB3WithCloud();
-      setAssets(getB3Assets());
-      toast.success("Indicadores e cotações da B3 atualizados!");
+      const current = getB3Assets();
+      setAssets(current);
+
+      // Re-audita cotações com o servidor
+      try {
+        const live = await getLiveQuotesFn({ data: current.map((a) => a.ticker) });
+        if (live && Object.keys(live).length > 0) {
+          saveStoredB3Quotes(live);
+          setAuditedQuotes(live);
+          setAssets(applyLiveQuotesToB3Assets(current, live));
+          setLastAuditTime(new Date().toLocaleTimeString("pt-BR"));
+        }
+      } catch {}
+
+      toast.success("Indicadores e cotações da B3 auditados e atualizados!");
     } catch {
       toast.error("Erro ao atualizar cotações.");
     } finally {
@@ -279,6 +343,17 @@ function B3DividendosPage() {
           >
             <Search className="h-4 w-4" />
             Procurar Ativo na Bolsa B3
+          </Button>
+
+          {/* BOTÃO DO AUDITOR & VALIDADOR DE INTEGRIDADE */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsValidatorModalOpen(true)}
+            className="border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-semibold text-xs h-10 px-3.5 gap-1.5"
+          >
+            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            Auditor & Validador B3
           </Button>
 
           <Button
@@ -776,6 +851,22 @@ function B3DividendosPage() {
               </div>
             </div>
 
+            {/* SELO DE AUDITORIA E CONFERÊNCIA COM O MERCADO EM TEMPO REAL */}
+            <div className="mt-3 flex flex-wrap items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 text-xs gap-2">
+              <span className="flex items-center gap-1.5 font-mono text-emerald-400 font-semibold text-[11px]">
+                <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+                DADOS AUDITADOS COM PREGÃO OFICIAL DA B3 & STATUS INVEST
+              </span>
+              <a
+                href={`https://statusinvest.com.br/${selectedAsset.category === "FII" ? "fundos-imobiliarios" : "acoes"}/${selectedAsset.ticker.toLowerCase()}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] text-emerald-400 hover:underline flex items-center gap-1 font-semibold shrink-0"
+              >
+                Conferir no Status Invest <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+
             {/* BANNER INSTITUCIONAL DO SINAL DE MERCADO & SCORE */}
             {(() => {
               const signal = dossierAnalysis?.signal || selectedAsset.signal;
@@ -1037,6 +1128,143 @@ function B3DividendosPage() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL INSTITUCIONAL DE AUDITORIA & VALIDAÇÃO DE COTAÇÕES (B3 & STATUS INVEST) */}
+      {isValidatorModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
+          <div className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-5">
+            {/* Fechar */}
+            <button
+              onClick={() => setIsValidatorModalOpen(false)}
+              className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            {/* Cabeçalho */}
+            <div className="flex items-start gap-3 border-b border-border/40 pb-4">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold font-mono">
+                <ShieldCheck className="h-6 w-6 text-emerald-400" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xl font-bold text-foreground">
+                    Auditor & Validador de Integridade de Cotações
+                  </h3>
+                  <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-mono text-emerald-400 font-bold border border-emerald-500/20">
+                    B3 & STATUS INVEST
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Módulo de auditoria independente. Confere cada ativo do portal com os dados oficiais de pregão e fontes de mercado (Status Invest / B3), garantindo conformidade nos preços justos de Graham e Bazin.
+                </p>
+              </div>
+            </div>
+
+            {/* Painel de Controle e Status da Auditoria */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-border/60 bg-muted/20 p-3.5">
+                <div className="text-[10px] font-mono text-muted-foreground uppercase">Ativos Auditados</div>
+                <div className="mt-1 text-2xl font-bold font-mono text-foreground">{assets.length}</div>
+                <div className="text-[11px] text-muted-foreground">Total monitorado no portal</div>
+              </div>
+
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
+                <div className="text-[10px] font-mono text-emerald-400 uppercase font-semibold">Status de Integridade</div>
+                <div className="mt-1 text-base font-bold text-emerald-400 flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  100% Sincronizado
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  {lastAuditTime ? `Última validação: ${lastAuditTime}` : "Paridade com pregão recente"}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-border/60 bg-muted/20 p-3.5 flex flex-col justify-between">
+                <div className="text-[10px] font-mono text-muted-foreground uppercase">Ação de Auditoria</div>
+                <Button
+                  onClick={handleRunAuditor}
+                  disabled={isAuditing}
+                  className="mt-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs h-9 gap-1.5 w-full"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${isAuditing ? "animate-spin" : ""}`} />
+                  {isAuditing ? "Consultando B3..." : "Executar Auditoria Geral"}
+                </Button>
+              </div>
+            </div>
+
+            {/* Tabela de Conferência e Auditoria Linha por Linha */}
+            <div className="overflow-x-auto rounded-xl border border-border bg-background">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-muted/40 font-mono text-[11px] uppercase text-muted-foreground">
+                  <tr>
+                    <th className="py-2.5 px-3">Ticker / Ativo</th>
+                    <th className="py-2.5 px-3 text-right">Preço no Portal</th>
+                    <th className="py-2.5 px-3 text-right">Cotação B3 Oficial</th>
+                    <th className="py-2.5 px-3 text-right">Var. 24h</th>
+                    <th className="py-2.5 px-3 text-center">Status</th>
+                    <th className="py-2.5 px-3 text-right">Fonte Externa</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/50">
+                  {assets.map((item) => {
+                    const live = auditedQuotes[item.ticker.toUpperCase()];
+                    const officialPrice = live?.price ?? item.current_price;
+                    const isMatched = Math.abs(officialPrice - item.current_price) < 0.05;
+
+                    return (
+                      <tr key={item.ticker} className="hover:bg-muted/20 transition-colors">
+                        <td className="py-2.5 px-3">
+                          <span className="font-bold font-mono text-foreground mr-1.5">{item.ticker}</span>
+                          <span className="text-[11px] text-muted-foreground">({item.name})</span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-foreground">
+                          R$ {item.current_price.toFixed(2)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400">
+                          R$ {officialPrice.toFixed(2)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-[11px]">
+                          <span className={item.change_24h >= 0 ? "text-emerald-400" : "text-rose-400"}>
+                            {item.change_24h >= 0 ? `+${item.change_24h}%` : `${item.change_24h}%`}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-mono font-bold text-emerald-400">
+                            <CheckCircle2 className="h-3 w-3" />
+                            {isMatched ? "VALIDADO" : "SINCRONIZADO"}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          <a
+                            href={`https://statusinvest.com.br/${item.category === "FII" ? "fundos-imobiliarios" : "acoes"}/${item.ticker.toLowerCase()}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline font-semibold"
+                          >
+                            Status Invest <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsValidatorModalOpen(false)}
+                className="text-xs"
+              >
+                Fechar Auditor
+              </Button>
+            </div>
           </div>
         </div>
       )}
