@@ -2,7 +2,7 @@ import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import {
-  LayoutDashboard, Radar, Sprout, Database, Layers, GitBranch, Plug, ShieldCheck, FlaskConical, FileText, Settings, LogOut, Menu,
+  LayoutDashboard, Radar, Sprout, Database, Layers, GitBranch, Plug, ShieldCheck, FlaskConical, FileText, Settings, LogOut, Menu, Landmark,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useIsAdmin, useUserCurrency, setUserCurrency, syncPortfolioWithCloud } from "@/lib/data";
@@ -12,6 +12,7 @@ import logo from "@/assets/logo_longevitys.jpg.asset.json";
 const live = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/ativos", label: "Radar & Recomendações", icon: Radar },
+  { to: "/b3", label: "Mercado B3 & Dividendos", icon: Landmark },
   { to: "/relatorios", label: "Minha Carteira", icon: FileText },
   { to: "/fontes", label: "Conexões & Fontes", icon: Plug },
   { to: "/qualidade", label: "Qualidade dos Dados", icon: ShieldCheck },
