@@ -280,11 +280,7 @@ function CarteiraTermometroPage() {
       // - Ativos B3: sempre salvos em BRL cru → dividir pelo rate para normalizar para USD
       // - Cripto comprada no Nubank em BRL: o buyPriceUsd também vem em BRL → dividir pelo rate
       //   (apenas se buyCurrency === "BRL"; se buyCurrency for USD, já está normalizado)
-      let normalizedBuyPriceUsd = p.buyPriceUsd;
-      if (p.buyCurrency === "BRL" && p.buyPriceUsd > 0) {
-        // Independentemente de ser B3 ou Cripto comprada em reais, normalizamos para USD
-        normalizedBuyPriceUsd = p.buyPriceUsd / rate;
-      }
+      const normalizedBuyPriceUsd = normalizeBuyPriceUsd(p, rate);
 
       // Preço atual de mercado
       let currentPriceUsd = normalizedBuyPriceUsd;
