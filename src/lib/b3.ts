@@ -108,35 +108,36 @@ export function calculateB3Score(input: {
 
   // ==========================================
   // LÓGICA ESPECÍFICA PARA FUNDOS IMOBILIÁRIOS (FIIS)
+  // Modelo de Precificação e Gestão de Risco Institucional
   // ==========================================
   if (isFII) {
-    // 1. DIVIDENDOS E RENDA PASSIVA MENSAL (0 a 40 pontos)
+    // 1. DIVIDENDOS E RENDA PASSIVA MENSAL (0 a 35 pontos)
     if (input.dividend_yield >= 11.5) {
-      score += 40;
+      score += 35;
       pros.push(`Dividend Yield extraordinário (${input.dividend_yield.toFixed(1)}% a.a.): remuneração mensal isenta de Imposto de Renda que supera a Selic.`);
     } else if (input.dividend_yield >= 9.0) {
-      score += 32;
+      score += 28;
       pros.push(`Excelente fluxo de rendimentos (${input.dividend_yield.toFixed(1)}% a.a.), rentabilidade líquida consistente.`);
     } else if (input.dividend_yield >= 6.0) {
-      score += 22;
+      score += 20;
       pros.push(`Rendimento atende com folga ao piso de 6% do Método Bazin para proventos recorrentes.`);
     } else {
-      score += 10;
+      score += 8;
       cons.push(`Dividend Yield moderado/baixo para FII (${input.dividend_yield.toFixed(1)}% a.a.), pagando abaixo da média dos fundos pares.`);
     }
 
-    // 2. PREÇO SOBRE VALOR PATRIMONIAL (P/VP) (0 a 35 pontos)
+    // 2. PREÇO SOBRE VALOR PATRIMONIAL (P/VP) (0 a 30 pontos)
     if (input.pvp >= 0.85 && input.pvp <= 1.03) {
-      score += 35;
-      pros.push(`P/VP justo e equilibrado (${input.pvp.toFixed(2)}x): cotação fiel ao valor real de mercado dos imóveis/títulos da carteira.`);
-    } else if (input.pvp < 0.85) {
       score += 30;
+      pros.push(`P/VP justo e equilibrado (${input.pvp.toFixed(2)}x): cotação fiel ao valor real de mercado dos títulos/imóveis.`);
+    } else if (input.pvp < 0.85) {
+      score += 26;
       pros.push(`Fundo negociando com forte desconto patrimonial (P/VP ${input.pvp.toFixed(2)}x, cerca de ${((1 - input.pvp) * 100).toFixed(0)}% abaixo do valor patrimonial).`);
     } else if (input.pvp <= 1.10) {
-      score += 20;
+      score += 15;
       cons.push(`Cotação com leve ágio sobre o patrimônio líquido (P/VP ${input.pvp.toFixed(2)}x).`);
     } else {
-      score += 8;
+      score += 5;
       cons.push(`Ágio excessivo sobre patrimônio (P/VP ${input.pvp.toFixed(2)}x): investidor está pagando caro além do valor físico dos imóveis.`);
     }
 
@@ -148,30 +149,43 @@ export function calculateB3Score(input: {
       cons.push(`Cotação acima do Preço Teto Bazin (R$ ${bazin.toFixed(2)}): retorno de dividendos menor do que o desejável.`);
     }
 
-    // 4. SETOR E LIQUIDEZ (0 a 10 pontos)
+    // 4. QUALIDADE DO PORTFÓLIO E LIQUIDEZ (0 a 10 pontos)
     score += 10;
     if (input.sector.toLowerCase().includes("papel") || input.sector.toLowerCase().includes("cri")) {
       pros.push(`Carteira concentrada em títulos de crédito imobiliário (CRIs), com correlação direta a CDI/IPCA.`);
-      cons.push(`Risco de crédito atrelado aos emissores dos CRIs e à oscilação da inflação/juros.`);
     } else if (input.sector.toLowerCase().includes("shopping") || input.sector.toLowerCase().includes("galp")) {
       pros.push(`Ativos reais de tijolo com contratos de locação atípicos e proteção contra a inflação.`);
-      cons.push(`Exposição ao risco de vacância física/financeira e custos operacionais de condomínio.`);
     }
 
-    score = Math.min(100, Math.max(0, Math.round(score)));
+    // 5. GESTÃO DE RISCO INSTITUCIONAL E DESCONTOS TÉCNICOS (Nenhum ativo de renda variável é 100% livre de risco)
+    // Desconto de Risco de Crédito / Vacância (-5 a -8 pontos)
+    if (input.sector.toLowerCase().includes("papel") || input.sector.toLowerCase().includes("cri")) {
+      score -= 7;
+      cons.push(`Risco de crédito da carteira de CRIs: inadimplência potencial de devedores e oscilações do spread acima do CDI/IPCA.`);
+    } else {
+      score -= 6;
+      cons.push(`Risco imobiliário de tijolo: potencial de vacância física/financeira e custos de manutenção.`);
+    }
+
+    // Desconto de Taxa de Administração & Sensibilidade a Juros (-4 pontos)
+    score -= 4;
+    cons.push(`Custos de gestão/administração do fundo e sensibilidade à taxa Selic de curto prazo.`);
+
+    // Calibração institucional: FIIs excelentes ficam na faixa de 75 a 88 (jamais 100% artificial)
+    score = Math.min(88, Math.max(15, Math.round(score)));
 
     let signal: "FORTE COMPRA" | "COMPRA MODERADA" | "NEUTRO" | "ALTO RISCO" = "NEUTRO";
     let verdict = "";
 
-    if (score >= 80) {
+    if (score >= 75) {
       signal = "FORTE COMPRA";
-      verdict = `Fundo Imobiliário em excelente ponto de entrada. Entrega proventos mensais isentos elevados (DY ${input.dividend_yield.toFixed(1)}%), cotação alinhada ao patrimônio líquido (P/VP ${input.pvp.toFixed(2)}x) e margem atrativa perante o Preço Teto Bazin.`;
-    } else if (score >= 65) {
+      verdict = `Fundo Imobiliário em excelente ponto de entrada institucional (Score ${score}/100). Entrega proventos mensais isentos atrativos (DY ${input.dividend_yield.toFixed(1)}%), cotação alinhada ao patrimônio líquido (P/VP ${input.pvp.toFixed(2)}x) e margem perante o Preço Teto Bazin, ponderados os riscos de crédito da carteira.`;
+    } else if (score >= 60) {
       signal = "COMPRA MODERADA";
-      verdict = `Bom Fundo Imobiliário para geração de renda, negociando próximo ao valor justo. Recomendado para aportes graduais e reinvestimento de rendimentos.`;
+      verdict = `Bom Fundo Imobiliário para geração de renda passiva (Score ${score}/100), negociando próximo ao valor patrimonial justo. Recomendado para aportes graduais e reinvestimento de rendimentos.`;
     } else if (score < 45) {
       signal = "ALTO RISCO";
-      verdict = `Alerta de Preço em FII: O fundo está negociando com ágio elevado ou entregando dividendos comprimidos perante a taxa de juros básica da economia.`;
+      verdict = `Alerta de Preço em FII: O fundo está negociando com ágio patrimonial elevado ou entregando dividendos comprimidos frente à taxa de juros básica da economia.`;
     } else {
       signal = "NEUTRO";
       verdict = `FII em patamar neutro de valor. Avalie o perfil de risco da carteira antes de alocar fatias relevantes do patrimônio.`;
@@ -294,17 +308,18 @@ export function calculateB3Score(input: {
     cons.push(`Setor cíclico ou com concorrência acirrada (fora dos setores perenes BEST).`);
   }
 
-  score = Math.min(100, Math.max(0, Math.round(score)));
+  // Calibração institucional de ações: teto prudencial de 89 pontos (reserva técnica para risco de mercado)
+  score = Math.min(89, Math.max(10, Math.round(score)));
 
   let signal: "FORTE COMPRA" | "COMPRA MODERADA" | "NEUTRO" | "ALTO RISCO" = "NEUTRO";
   let verdict = "";
 
-  if (score >= 80) {
+  if (score >= 75) {
     signal = "FORTE COMPRA";
-    verdict = `Excelente oportunidade de compra em valor e dividendos. O ativo preenche com folga os critérios de Benjamin Graham e Décio Bazin, oferecendo margem de segurança atrativa e solidez financeira.`;
-  } else if (score >= 65) {
+    verdict = `Excelente oportunidade de compra em valor e dividendos (Score ${score}/100). O ativo preenche com folga os critérios de Benjamin Graham e Décio Bazin, oferecendo margem de segurança atrativa e solidez financeira frente ao custo de oportunidade.`;
+  } else if (score >= 60) {
     signal = "COMPRA MODERADA";
-    verdict = `Empresa sólida e com fundamentos aprovados, porém com margem de segurança moderada ou preço próximo ao teto justo. Recomendada com compras fracionadas.`;
+    verdict = `Empresa sólida e com fundamentos aprovados (Score ${score}/100), porém com margem de segurança moderada ou preço próximo ao teto justo. Recomendada para compras fracionadas.`;
   } else if (score < 45) {
     signal = "ALTO RISCO";
     verdict = `Alerta de Risco Fundamentalista: A ação está cara perante os lucros/patrimônio (acima do Preço Justo de Graham) e/ou entrega dividendos baixos perante o corte de Décio Bazin (ficando acima do Preço Teto). Não oferece margem de segurança para o investidor de longo prazo no preço atual.`;
