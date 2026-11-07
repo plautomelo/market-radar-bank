@@ -142,7 +142,7 @@ function B3DividendosPage() {
         amount: qty,
         buyPriceUsd: prc, // Armazena o valor informado em R$
         buyCurrency: "BRL",
-        date: buyDate,
+        boughtAt: buyDate,
       };
 
       const updated = [newPos, ...currentList];
