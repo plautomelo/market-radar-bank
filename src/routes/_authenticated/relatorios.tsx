@@ -30,6 +30,7 @@ import {
   getCoinGeckoUrl,
   getStoredPortfolio,
   saveStoredPortfolio,
+  syncPortfolioWithCloud,
   type PortfolioPosition,
 } from "@/lib/data";
 import { calculateAssetScore } from "@/lib/scoring";
@@ -45,7 +46,7 @@ function CarteiraTermometroPage() {
   const [positions, setPositions] = useState<PortfolioPosition[]>([]);
 
   useEffect(() => {
-    setPositions(getStoredPortfolio());
+    syncPortfolioWithCloud().then((items) => setPositions(items));
   }, []);
 
   // Busca cotações atuais de mercado no Supabase
