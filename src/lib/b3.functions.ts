@@ -42,8 +42,8 @@ export const fetchB3LiveQuotes = createServerFn({ method: "POST" })
               ticker: cleanTicker,
               price: Number(meta.regularMarketPrice.toFixed(2)),
               change24h: Number((meta.regularMarketChangePercent ?? 0).toFixed(2)),
-              high52: meta.fiftyTwoWeekHigh ? Number(meta.fiftyTwoWeekHigh.toFixed(2)) : undefined,
-              low52: meta.fiftyTwoWeekLow ? Number(meta.fiftyTwoWeekLow.toFixed(2)) : undefined,
+              ...(meta.fiftyTwoWeekHigh ? { high52: Number(meta.fiftyTwoWeekHigh.toFixed(2)) } : {}),
+              ...(meta.fiftyTwoWeekLow ? { low52: Number(meta.fiftyTwoWeekLow.toFixed(2)) } : {}),
               updatedAt: now,
             };
           }
