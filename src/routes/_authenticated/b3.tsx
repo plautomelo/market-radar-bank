@@ -46,6 +46,7 @@ import {
   getStoredPortfolio,
   saveStoredPortfolio,
   syncPortfolioWithCloud,
+  getUsdToBrlRate,
   type PortfolioPosition,
 } from "@/lib/data";
 import { Button } from "@/components/ui/button";
@@ -190,15 +191,17 @@ function B3DividendosPage() {
     setIsSaving(true);
     try {
       const currentList = getStoredPortfolio();
+      const rate = getUsdToBrlRate();
       const newPos: PortfolioPosition = {
         id: `b3_${selectedAsset.ticker}_${Date.now()}`,
         assetId: selectedAsset.ticker,
         symbol: selectedAsset.ticker,
         name: selectedAsset.name,
         amount: qty,
-        buyPriceUsd: prc, // Armazena o valor informado em R$
+        buyPriceUsd: prc / rate, // Normalizado para cálculo contábil multi-moeda
         buyCurrency: "BRL",
         date: buyDate,
+        boughtAt: buyDate,
       };
 
       const updated = [newPos, ...currentList];
