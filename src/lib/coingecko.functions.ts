@@ -111,63 +111,54 @@ export const syncCoinGecko = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { limit?: number }) => ({ limit: Math.min(Math.max(Number(d?.limit) || 100, 10), 250) }))
   .handler(async ({ context, data }) => {
-    let runId: string | null = null;
-    let dbInstance: any = null;
-    try {
-      const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
-      dbInstance = db;
-      const { data: run } = await db
-        .from("collection_runs")
-        .insert({ source_provider: "coingecko", data_domain: "market" })
-        .select("id")
-        .maybeSingle();
-      if (run?.id) runId = run.id;
-    } catch (e) {
-      console.warn("Aviso ao iniciar registro de coleta:", (e as Error).message);
-    }
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+    const { data: run } = await db
+      .from("collection_runs")
+      .insert({ source_provider: "coingecko", data_domain: "market" })
+      .select("id")
+      .maybeSingle();
+    const runId = run?.id ?? null;
 
+    const stats = { found: 0, inserted: 0, updated: 0, skipped: 0, errors: 0 };
+    const errors: string[] = [];
     try {
-      await assertAdmin(context as Ctx);
-      const db = dbInstance ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin;
-      const stats = { found: 0, inserted: 0, updated: 0, skipped: 0, errors: 0 };
-      const errors: string[] = [];
-      try {
-        // 1) Redes (asset platforms) - apenas atualiza se o banco ainda não tiver redes
-        const { data: existingNets } = await db.from("networks").select("id, slug, network_family, native_asset_code");
-        let nets = existingNets ?? [];
-        if (nets.length < 5) {
-          try {
-            const platforms: any[] = await cgFetch("/asset_platforms", 2);
-            const netRows = platforms
-              .filter((p) => p?.id && p?.name)
-              .map((p) => {
-                const slug = slugify(String(p.id));
-                const family: NetworkFamily = p.chain_identifier != null ? "evm" : slug === "solana" ? "solana" : "other";
-                return {
-                  name: String(p.name),
-                  slug,
-                  chain_id: p.chain_identifier != null ? String(p.chain_identifier) : null,
-                  network_family: family,
-                  native_asset_code: p.native_coin_id ? String(p.native_coin_id) : null,
-                  address_format: family === "evm" ? "evm_hex" : family === "solana" ? "base58" : "unknown",
-                };
-              });
-            for (let i = 0; i < netRows.length; i += 200) {
-              await db.from("networks").upsert(netRows.slice(i, i + 200), { onConflict: "slug" });
-            }
-            const { data: refreshed } = await db.from("networks").select("id, slug, network_family, native_asset_code");
-            nets = refreshed ?? nets;
-          } catch (e) {
-            console.warn("Aviso ao carregar plataformas:", (e as Error).message);
+      // 1) Redes (asset platforms) - apenas atualiza se o banco ainda não tiver redes
+      const { data: existingNets } = await db.from("networks").select("id, slug, network_family, native_asset_code");
+      let nets = existingNets ?? [];
+      if (nets.length < 5) {
+        try {
+          const platforms: any[] = await cgFetch("/asset_platforms", 2);
+          const netRows = platforms
+            .filter((p) => p?.id && p?.name)
+            .map((p) => {
+              const slug = slugify(String(p.id));
+              const family: NetworkFamily = p.chain_identifier != null ? "evm" : slug === "solana" ? "solana" : "other";
+              return {
+                name: String(p.name),
+                slug,
+                chain_id: p.chain_identifier != null ? String(p.chain_identifier) : null,
+                network_family: family,
+                native_asset_code: p.native_coin_id ? String(p.native_coin_id) : null,
+                address_format: family === "evm" ? "evm_hex" : family === "solana" ? "base58" : "unknown",
+              };
+            });
+          for (let i = 0; i < netRows.length; i += 200) {
+            await db.from("networks").upsert(netRows.slice(i, i + 200), { onConflict: "slug" });
           }
+          const { data: refreshed } = await db.from("networks").select("id, slug, network_family, native_asset_code");
+          nets = refreshed ?? nets;
+        } catch (e) {
+          console.warn("Aviso ao carregar plataformas:", (e as Error).message);
         }
-        const bySlug = new Map((nets ?? []).map((n: any) => [n.slug, n]));
-        const nativeOwner = new Map<string, any>();
-        for (const n of nets ?? []) {
-          if (!n.native_asset_code) continue;
-          const prev = nativeOwner.get(n.native_asset_code);
-          if (!prev || n.slug === n.native_asset_code) nativeOwner.set(n.native_asset_code, n);
-        }
+      }
+      const bySlug = new Map((nets ?? []).map((n: any) => [n.slug, n]));
+      const nativeOwner = new Map<string, any>();
+      for (const n of nets ?? []) {
+        if (!n.native_asset_code) continue;
+        const prev = nativeOwner.get(n.native_asset_code);
+        if (!prev || n.slug === n.native_asset_code) nativeOwner.set(n.native_asset_code, n);
+      }
 
       // 2) Mercado (Top 100)
       const markets: any[] = await cgFetch(
@@ -306,19 +297,21 @@ export const syncCoinGecko = createServerFn({ method: "POST" })
 
       const status = stats.errors ? "partial" : "success";
       const now = new Date().toISOString();
-      await db
-        .from("collection_runs")
-        .update({
-          execution_status: status,
-          finished_at: now,
-          records_found: stats.found,
-          records_inserted: stats.inserted,
-          records_updated: stats.updated,
-          records_skipped: stats.skipped,
-          error_count: stats.errors,
-          error_summary_safe: errors.join(" | ") || null,
-        })
-        .eq("id", runId!);
+      if (runId) {
+        await db
+          .from("collection_runs")
+          .update({
+            execution_status: status,
+            finished_at: now,
+            records_found: stats.found,
+            records_inserted: stats.inserted,
+            records_updated: stats.updated,
+            records_skipped: stats.skipped,
+            error_count: stats.errors,
+            error_summary_safe: errors.join(" | ") || null,
+          })
+          .eq("id", runId);
+      }
       await db
         .from("data_sources")
         .update({ connection_status: "connected", last_checked_at: now, last_success_at: now, last_error_safe: null })
@@ -327,38 +320,19 @@ export const syncCoinGecko = createServerFn({ method: "POST" })
     } catch (e) {
       const msg = (e as Error).message;
       const now = new Date().toISOString();
-      if (db && runId) {
+      if (runId) {
         await db
           .from("collection_runs")
           .update({ execution_status: "error", finished_at: now, error_count: stats.errors + 1, error_summary_safe: msg })
           .eq("id", runId);
       }
-      if (db) {
-        await db
-          .from("data_sources")
-          .update({ connection_status: "error", last_checked_at: now, last_error_safe: msg })
-          .eq("provider", "coingecko");
-      }
-      return { status: "error", error: msg, ...stats };
-    }
-  } catch (outerErr) {
-    const msg = (outerErr as Error).message;
-    const now = new Date().toISOString();
-    if (dbInstance && runId) {
-      await dbInstance
-        .from("collection_runs")
-        .update({ execution_status: "error", finished_at: now, error_count: 1, error_summary_safe: msg })
-        .eq("id", runId);
-    }
-    if (dbInstance) {
-      await dbInstance
+      await db
         .from("data_sources")
         .update({ connection_status: "error", last_checked_at: now, last_error_safe: msg })
         .eq("provider", "coingecko");
+      return { status: "error", error: msg, ...stats };
     }
-    return { status: "error", error: msg, found: 0, inserted: 0, updated: 0, skipped: 0, errors: 1 };
-  }
-});
+  });
 
 export const enrichAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

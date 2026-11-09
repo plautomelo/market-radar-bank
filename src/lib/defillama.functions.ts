@@ -68,7 +68,8 @@ export const syncDefiLlama = createServerFn({ method: "POST" })
       .from("collection_runs")
       .insert({ source_provider: "defillama", data_domain: "defi" })
       .select("id")
-      .single();
+      .maybeSingle();
+    const runId = run?.id ?? null;
 
     const stats = { found: 0, inserted: 0, updated: 0, skipped: 0, linked: 0, errors: 0 };
     const errors: string[] = [];
@@ -164,19 +165,21 @@ export const syncDefiLlama = createServerFn({ method: "POST" })
       }
 
       const status = stats.errors ? "partial" : "success";
-      await db
-        .from("collection_runs")
-        .update({
-          execution_status: status,
-          finished_at: new Date().toISOString(),
-          records_found: stats.found,
-          records_inserted: stats.inserted,
-          records_updated: stats.updated,
-          records_skipped: stats.skipped,
-          error_count: stats.errors,
-          error_summary_safe: errors.join(" | ") || null,
-        })
-        .eq("id", run!.id);
+      if (runId) {
+        await db
+          .from("collection_runs")
+          .update({
+            execution_status: status,
+            finished_at: new Date().toISOString(),
+            records_found: stats.found,
+            records_inserted: stats.inserted,
+            records_updated: stats.updated,
+            records_skipped: stats.skipped,
+            error_count: stats.errors,
+            error_summary_safe: errors.join(" | ") || null,
+          })
+          .eq("id", runId);
+      }
 
       await db
         .from("data_sources")
@@ -187,10 +190,12 @@ export const syncDefiLlama = createServerFn({ method: "POST" })
     } catch (e) {
       const msg = (e as Error).message;
       const now = new Date().toISOString();
-      await db
-        .from("collection_runs")
-        .update({ execution_status: "error", finished_at: now, error_count: stats.errors + 1, error_summary_safe: msg })
-        .eq("id", run!.id);
+      if (runId) {
+        await db
+          .from("collection_runs")
+          .update({ execution_status: "error", finished_at: now, error_count: stats.errors + 1, error_summary_safe: msg })
+          .eq("id", runId);
+      }
       await db
         .from("data_sources")
         .update({ connection_status: "error", last_checked_at: now, last_error_safe: msg })
