@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
 import { formatObservedAt } from "@/lib/date-freshness";
+import { getUsdRateInfo } from "@/lib/data";
 import { fmtUsd, fmtPct, getUserCurrency, USD_TO_BRL_RATE, getUsdToBrlRate, getCoinGeckoUrl, saveStoredPortfolio } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/HelpTooltip";
@@ -865,7 +866,17 @@ function RadarRecomendacoesPage() {
                     {fmtUsd(selectedAsset.price_usd)}
                   </span>
                   <span className="text-[11px] text-neutral-400">
-                    (Câmbio USD/BRL: R$ {getUsdToBrlRate().toFixed(2)})
+                    (Câmbio USD/BRL: R$ {getUsdToBrlRate().toFixed(2)}) {(() => {
+                      const uInfo = getUsdRateInfo();
+                      if (uInfo.isFallback) {
+                        return (
+                          <span className="ml-1 inline-block rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 px-1 py-0.2 text-[9px] font-bold">
+                            OFFLINE / ESTIMADO
+                          </span>
+                        );
+                      }
+                      return null;
+                    })()}
                   </span>
                 </div>
                 <div className="text-[11px] text-neutral-400">

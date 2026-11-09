@@ -35,6 +35,7 @@ import {
 } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { formatObservedAt } from "@/lib/date-freshness";
+import { getUsdRateInfo } from "@/lib/data";
 import { fmtUsd, fmtPct, useUserCurrency, getUsdToBrlRate, getCoinGeckoUrl, getStoredPortfolio, PortfolioPosition, syncPortfolioWithCloud } from "@/lib/data";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
 import { Button } from "@/components/ui/button";
@@ -253,7 +254,17 @@ function Dashboard() {
                 : fmtUsd(0)}
             </div>
             <p className="text-[11px] text-neutral-400 mt-1">
-              Moeda ativa: <strong className="text-neutral-200">{userCur}</strong> (Dólar oficial: R$ {rate.toFixed(2)})
+              Moeda ativa: <strong className="text-neutral-200">{userCur}</strong> (Dólar oficial: R$ {rate.toFixed(2)}) {(() => {
+                const info = getUsdRateInfo();
+                if (info.isFallback) {
+                  return (
+                    <span className="ml-1 inline-block rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 px-1 py-0.2 text-[9px] font-bold">
+                      OFFLINE / ESTIMADO
+                    </span>
+                  );
+                }
+                return null;
+              })()}
             </p>
           </div>
         </div>
