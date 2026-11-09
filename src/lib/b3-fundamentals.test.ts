@@ -21,7 +21,7 @@ describe("Regra de Fundamentos Desatualizados (fundamentals_as_of)", () => {
   it("data nula (null): deve marcar como desatualizado, suspender sinal de compra e emitir aviso âmbar", () => {
     const check = isFundamentalsOutdated(null);
     expect(check.outdated).toBe(true);
-    expect(check.message).toContain("Fundamentos desatualizados (base: desconhecida)");
+    expect(check.message).toContain("Fundamentos desatualizados (data da base desconhecida, provavelmente de 2024)");
 
     const result = calculateB3Score({
       ...baseAssetInput,
@@ -33,7 +33,7 @@ describe("Regra de Fundamentos Desatualizados (fundamentals_as_of)", () => {
     expect(result.signal).not.toBe("FORTE COMPRA");
     expect(result.signal).not.toBe("COMPRA MODERADA");
     expect(result.verdict).toContain("Fundamentos desatualizados");
-    expect(result.cons[0]).toContain("Fundamentos desatualizados (base: desconhecida)");
+    expect(result.cons[0]).toContain("Fundamentos desatualizados (data da base desconhecida, provavelmente de 2024)");
   });
 
   it("data recente (90 dias): deve manter sinais normais de Graham e Bazin", () => {
