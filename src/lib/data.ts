@@ -171,6 +171,93 @@ export function deduplicatePortfolio(items: PortfolioPosition[]): PortfolioPosit
   return result;
 }
 
+// Conjunto de tickers do universo B3 (ações e FIIs) para detecção automática de legado
+const KNOWN_B3_TICKERS = new Set([
+  "BBAS3","PETR4","VALE3","WEGE3","MXRF11","HGLG11","XPML11","KNIP11","BTLG11",
+  "SMFT3","CMIG3","CMIG4","ITSA4","ITSA3","KLBN11","KLBN4","KLBN3","PRIO3","PETR3","PETZ3",
+  "CSAN3","GGBR4","GOAU4","CSNA3","USIM5","SUZB3","ABEV3","JBSS3","BRFS3","BEEF3",
+  "MGLU3","LREN3","ASAI3","CRFB3","RENT3","BBDC4","BBDC3","ITUB4","ITUB3","BRCO11",
+  "HGBS11","VISC11","PVBI11","TRXF11","RZTR11","FLRP11","RECT11","XPCA11",
+]);
+
+const KNOWN_FII_TICKERS = new Set([
+  "MXRF11","HGLG11","XPML11","KNIP11","BTLG11","KLBN11","BRCO11","HGBS11",
+  "VISC11","PVBI11","TRXF11","RZTR11","FLRP11","RECT11","XPCA11",
+]);
+
+const KNOWN_CRIPTO_SYMBOLS = new Set([
+  "BTC","ETH","SOL","BNB","XRP","ADA","DOGE","AVAX","DOT","LINK","NEAR",
+  "SUI","APT","MATIC","POL","RENDER","TAO","FET","AAVE","UNI","OP","ARB",
+]);
+
+/**
+ * Detecta e corrige entradas legadas no portfólio:
+ * - Ativos B3 sem `buyCurrency: "BRL"` → marca como BRL
+ * - Ativos B3 sem `marketCategory` → infere ACAO ou FII
+ * - Ativos Cripto sem `marketCategory` → marca como CRIPTO
+ * - Remove duplicatas pelo símbolo (mantém a mais recente por boughtAt)
+ */
+export function migratePortfolioLegacy(items: PortfolioPosition[]): {
+  repaired: PortfolioPosition[];
+  changesMade: boolean;
+} {
+  let changesMade = false;
+
+  // Passo 1: Corrigir campos
+  const repaired = items.map((item) => {
+    if (!item) return item;
+    let updated = { ...item };
+
+    const symUpper = (item.symbol || "").toUpperCase();
+    const isKnownB3 = KNOWN_B3_TICKERS.has(symUpper) || item.id?.startsWith("b3_");
+    const isKnownFii = KNOWN_FII_TICKERS.has(symUpper) || symUpper.endsWith("11");
+    const isKnownCripto = KNOWN_CRIPTO_SYMBOLS.has(symUpper);
+
+    // Corrige buyCurrency ausente em ativos B3
+    if (isKnownB3 && !item.buyCurrency) {
+      updated.buyCurrency = "BRL";
+      changesMade = true;
+    }
+
+    // Corrige marketCategory ausente
+    if (!item.marketCategory) {
+      if (isKnownB3) {
+        updated.marketCategory = isKnownFii ? "FII" : "ACAO";
+        changesMade = true;
+      } else if (isKnownCripto) {
+        updated.marketCategory = "CRIPTO";
+        changesMade = true;
+      }
+    }
+
+    return updated;
+  });
+
+  // Passo 2: Deduplicar por símbolo (mantém entrada mais recente se duplicadas)
+  const bySymbol = new Map<string, PortfolioPosition>();
+  for (const item of repaired) {
+    if (!item) continue;
+    const key = (item.symbol || item.assetId || item.id).toUpperCase();
+    const existing = bySymbol.get(key);
+    if (!existing) {
+      bySymbol.set(key, item);
+    } else {
+      // Mantém o que tiver maior boughtAt (mais recente)
+      const existingDate = existing.boughtAt || existing.date || "0";
+      const newDate = item.boughtAt || item.date || "0";
+      if (newDate > existingDate) {
+        bySymbol.set(key, item);
+      }
+      changesMade = true; // havia duplicata
+    }
+  }
+
+  const deduplicated = Array.from(bySymbol.values());
+  if (deduplicated.length !== repaired.length) changesMade = true;
+
+  return { repaired: deduplicated, changesMade };
+}
+
 export function saveStoredPortfolio(items: PortfolioPosition[]) {
   if (typeof window === "undefined") return;
   const cleanItems = deduplicatePortfolio(items);
@@ -194,7 +281,15 @@ export async function syncPortfolioWithCloud(): Promise<PortfolioPosition[]> {
     if (!user) return localItems;
 
     const cloudRaw = user.user_metadata?.["portfolio"];
-    const cloudItems: PortfolioPosition[] = Array.isArray(cloudRaw) ? deduplicatePortfolio(cloudRaw) : [];
+    let cloudItems: PortfolioPosition[] = Array.isArray(cloudRaw) ? deduplicatePortfolio(cloudRaw) : [];
+
+    // Sempre executa migração de legado na carga da nuvem
+    const { repaired: migratedCloud, changesMade } = migratePortfolioLegacy(cloudItems);
+    if (changesMade) {
+      // Persiste os dados corrigidos de volta na nuvem
+      cloudItems = migratedCloud;
+      await supabase.auth.updateUser({ data: { portfolio: cloudItems } }).catch(() => {});
+    }
 
     // Caso 1: Celular novo / cache limpo -> baixa da nuvem
     if (localItems.length === 0 && cloudItems.length > 0) {
@@ -204,8 +299,9 @@ export async function syncPortfolioWithCloud(): Promise<PortfolioPosition[]> {
 
     // Caso 2: Compras feitas no Desktop antes da nuvem -> sobe para a nuvem
     if (localItems.length > 0 && cloudItems.length === 0) {
-      await supabase.auth.updateUser({ data: { portfolio: localItems } });
-      return localItems;
+      const { repaired: migratedLocal } = migratePortfolioLegacy(localItems);
+      await supabase.auth.updateUser({ data: { portfolio: migratedLocal } });
+      return migratedLocal;
     }
 
     // Caso 3: Ambos possuem compras -> a nuvem é a fonte de verdade,
@@ -218,6 +314,25 @@ export async function syncPortfolioWithCloud(): Promise<PortfolioPosition[]> {
     console.warn("Sync portfolio with cloud failed:", err);
   }
   return localItems;
+}
+
+/**
+ * Redefine a carteira para os valores exatos do Nubank do usuário.
+ * Usado como ferramenta de reparo quando dados corrompidos estão na nuvem.
+ * Preserva posições existentes e ajusta apenas os campos de moeda/categoria.
+ */
+export async function forceRepairPortfolioCloud(positions: PortfolioPosition[]): Promise<void> {
+  const { repaired } = migratePortfolioLegacy(positions);
+  const clean = deduplicatePortfolio(repaired);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      await supabase.auth.updateUser({ data: { portfolio: clean } });
+    }
+  } catch (e) {
+    console.warn("forceRepairPortfolioCloud:", e);
+  }
 }
 
 const KNOWN_COINGECKO_SLUGS: Record<string, string> = {

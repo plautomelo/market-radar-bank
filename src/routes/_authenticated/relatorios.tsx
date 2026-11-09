@@ -40,6 +40,8 @@ import {
   getStoredPortfolio,
   saveStoredPortfolio,
   syncPortfolioWithCloud,
+  forceRepairPortfolioCloud,
+  migratePortfolioLegacy,
   type PortfolioPosition,
 } from "@/lib/data";
 import { calculateAssetScore } from "@/lib/scoring";
@@ -57,10 +59,30 @@ function CarteiraTermometroPage() {
   const [categoryFilter, setCategoryFilter] = useState<"ALL" | "ACAO" | "FII" | "CRIPTO">("ALL");
   const userCur = useUserCurrency();
   const rate = getUsdToBrlRate();
+  const [isRepairing, setIsRepairing] = useState(false);
 
   useEffect(() => {
     syncPortfolioWithCloud().then((items) => setPositions(items));
   }, []);
+
+  // Repara dados legados corrompidos na nuvem e atualiza a tela
+  const handleRepairPortfolio = async () => {
+    setIsRepairing(true);
+    try {
+      const { repaired, changesMade } = migratePortfolioLegacy(positions);
+      await forceRepairPortfolioCloud(repaired);
+      setPositions(repaired);
+      if (changesMade) {
+        toast.success(`Carteira reparada com sucesso! ${repaired.length} posição(ões) sanitizadas e salvas na nuvem.`);
+      } else {
+        toast.info("Carteira já está consistente — nenhum ajuste necessário.");
+      }
+    } catch {
+      toast.error("Falha ao reparar carteira. Tente novamente.");
+    } finally {
+      setIsRepairing(false);
+    }
+  };
 
   // Busca cotações atuais de mercado de Cripto no Supabase
   const { data: latestMarket = new Map<string, any>() } = useQuery({
@@ -536,6 +558,18 @@ function CarteiraTermometroPage() {
             <Radar className="h-4 w-4" />
             + Comprar Cripto (Radar)
           </Link>
+
+          {positions.length > 0 && (
+            <button
+              onClick={handleRepairPortfolio}
+              disabled={isRepairing}
+              title="Detecta e corrige automaticamente duplicatas, moedas e categorias incorretas na sua carteira"
+              className="inline-flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 px-4 py-2.5 text-xs font-bold text-amber-300 transition disabled:opacity-50"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              {isRepairing ? "Reparando..." : "🔧 Reparar Carteira"}
+            </button>
+          )}
         </div>
       </header>
 
