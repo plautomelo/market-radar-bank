@@ -40,7 +40,7 @@ import { formatObservedAt } from "@/lib/date-freshness";
 import { getUsdRateInfo } from "@/lib/data";
 import { fmtUsd, fmtPct, useUserCurrency, getUsdToBrlRate, getCoinGeckoUrl, getStoredPortfolio, PortfolioPosition, syncPortfolioWithCloud } from "@/lib/data";
 import { normalizeBuyPriceUsd } from "@/lib/portfolio-math";
-import { getB3Assets, B3Stock } from "@/lib/b3";
+import { getAllB3AssetsMap, B3Stock } from "@/lib/b3";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
 import { Button } from "@/components/ui/button";
 
@@ -158,15 +158,13 @@ function Dashboard() {
     });
   }, [rawData]);
 
-  // Mapeamento dos ativos da B3 para cotações e métricas atualizadas
+  // Mapeamento de todos os ativos da B3 (painel + universo de ações e FIIs)
   const b3AssetsMap = useMemo(() => {
-    const map = new Map<string, B3Stock>();
     try {
-      getB3Assets().forEach((a) => {
-        map.set(a.ticker.toUpperCase(), a);
-      });
-    } catch {}
-    return map;
+      return getAllB3AssetsMap();
+    } catch {
+      return new Map<string, B3Stock>();
+    }
   }, []);
 
   // Ativo Destaque de Decisão (Alpha Pick do Radar com Maior Score e Sinal Forte)
@@ -226,6 +224,7 @@ function Dashboard() {
         ...p,
         isB3,
         isFallbackPrice,
+        normalizedBuyPrice: normalizedBuyPriceUsd,
         currentPrice: currentPriceUsd,
         invested,
         currentValue,
@@ -752,7 +751,7 @@ function Dashboard() {
                       {hideValues ? "•••" : `${row.amount} ${row.symbol}`}
                     </td>
                     <td className="py-3 px-3 text-neutral-400">
-                      {hideValues ? "•••" : fmtUsd(row.buyPriceUsd)}
+                      {hideValues ? "•••" : fmtUsd(row.normalizedBuyPrice)}
                     </td>
                     <td className="py-3 px-3 text-white font-semibold">
                       <div className="flex items-center gap-1.5">

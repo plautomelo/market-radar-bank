@@ -673,6 +673,53 @@ export function getB3Assets(): B3Stock[] {
   return combined;
 }
 
+// Mapa de pesquisa global de todos os ativos B3 conhecidos (painel + catálogo completo do universo)
+export function getAllB3AssetsMap(): Map<string, B3Stock> {
+  const map = new Map<string, B3Stock>();
+
+  // 1. Universo completo (SMFT3, CMIG3, ITSA4, etc.)
+  B3_UNIVERSE_DIRECTORY.forEach((base) => {
+    const calc = calculateB3Score({
+      category: base.category,
+      sector: base.sector,
+      current_price: base.current_price,
+      dividend_yield: base.dividend_yield,
+      dividend_12m: base.dividend_12m,
+      pl: base.pl,
+      pvp: base.pvp,
+      roe: base.roe,
+      margem_liquida: base.margem_liquida,
+      divida_liquida_ebitda: base.divida_liquida_ebitda,
+      liquidez_corrente: base.liquidez_corrente,
+      lpa: base.lpa,
+      vpa: base.vpa,
+    });
+    map.set(base.ticker.toUpperCase(), { ...base, ...calc });
+  });
+
+  // 2. Sobrescreve com ativos do painel ativo e customizados
+  getB3Assets().forEach((stock) => {
+    map.set(stock.ticker.toUpperCase(), stock);
+  });
+
+  // 3. Aplica cotações live armazenadas se existirem
+  const liveStored = getStoredB3Quotes();
+  if (Object.keys(liveStored).length > 0) {
+    map.forEach((stock, ticker) => {
+      const q = liveStored[ticker];
+      if (q && q.price > 0) {
+        map.set(ticker, {
+          ...stock,
+          current_price: q.price,
+          change_24h: q.change24h !== undefined ? q.change24h : stock.change_24h,
+        });
+      }
+    });
+  }
+
+  return map;
+}
+
 export interface SelicRateInfo {
   rate: number;
   isFallback: boolean;

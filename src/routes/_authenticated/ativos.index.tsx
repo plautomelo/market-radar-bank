@@ -335,8 +335,6 @@ function RadarRecomendacoesPage() {
     }
 
     try {
-      const finalPriceUsd = dossierCurrency === "BRL" ? priceNum / getUsdToBrlRate() : priceNum;
-
       const STORAGE_KEY = "crypto_radar_portfolio_v1";
       const raw = localStorage.getItem(STORAGE_KEY);
       const currentList = raw ? JSON.parse(raw) : [];
@@ -349,7 +347,9 @@ function RadarRecomendacoesPage() {
         name: selectedAsset.name,
         symbol: selectedAsset.symbol,
         amount: amountNum,
-        buyPriceUsd: finalPriceUsd,
+        buyPriceUsd: priceNum,
+        buyCurrency: dossierCurrency,
+        marketCategory: "CRIPTO",
         boughtAt: new Date().toISOString(),
       });
 

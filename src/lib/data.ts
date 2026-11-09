@@ -149,14 +149,37 @@ export function getStoredPortfolio(): PortfolioPosition[] {
   }
 }
 
+// Deduplica e sanitiza a lista de posições garantindo IDs únicos
+export function deduplicatePortfolio(items: PortfolioPosition[]): PortfolioPosition[] {
+  const seenIds = new Set<string>();
+  const result: PortfolioPosition[] = [];
+
+  for (const item of items) {
+    if (!item) continue;
+    // Se o ID for duplicado ou vazio, gera um id estável baseado no ativo
+    let id = item.id;
+    if (!id || seenIds.has(id)) {
+      id = `${item.symbol || item.assetId || "pos"}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    }
+    seenIds.add(id);
+    result.push({
+      ...item,
+      id,
+    });
+  }
+
+  return result;
+}
+
 export function saveStoredPortfolio(items: PortfolioPosition[]) {
   if (typeof window === "undefined") return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  const cleanItems = deduplicatePortfolio(items);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanItems));
   try {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (user) {
         supabase.auth.updateUser({
-          data: { portfolio: items }
+          data: { portfolio: cleanItems }
         }).catch((e) => console.warn("Supabase portfolio sync warning:", e));
       }
     }).catch(() => {});
@@ -165,13 +188,13 @@ export function saveStoredPortfolio(items: PortfolioPosition[]) {
 
 export async function syncPortfolioWithCloud(): Promise<PortfolioPosition[]> {
   if (typeof window === "undefined") return [];
-  const localItems = getStoredPortfolio();
+  const localItems = deduplicatePortfolio(getStoredPortfolio());
   try {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return localItems;
 
     const cloudRaw = user.user_metadata?.["portfolio"];
-    const cloudItems: PortfolioPosition[] = Array.isArray(cloudRaw) ? cloudRaw : [];
+    const cloudItems: PortfolioPosition[] = Array.isArray(cloudRaw) ? deduplicatePortfolio(cloudRaw) : [];
 
     // Caso 1: Celular novo / cache limpo -> baixa da nuvem
     if (localItems.length === 0 && cloudItems.length > 0) {
@@ -185,10 +208,9 @@ export async function syncPortfolioWithCloud(): Promise<PortfolioPosition[]> {
       return localItems;
     }
 
-    // Caso 3: Ambos possuem compras -> mescla por id para não perder dados
-    if (cloudItems.length > 0 && localItems.length > 0) {
-      // A nuvem é a fonte da verdade: toda edição/exclusão já é gravada lá,
-      // então mesclar com o cache local ressuscitaria itens apagados.
+    // Caso 3: Ambos possuem compras -> a nuvem é a fonte de verdade,
+    // garantindo integridade de dados e que itens deletados não ressuscitem
+    if (cloudItems.length > 0) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cloudItems));
       return cloudItems;
     }

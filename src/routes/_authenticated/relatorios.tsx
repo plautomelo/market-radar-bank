@@ -43,7 +43,7 @@ import {
   type PortfolioPosition,
 } from "@/lib/data";
 import { calculateAssetScore } from "@/lib/scoring";
-import { getB3Assets, B3Stock } from "@/lib/b3";
+import { getAllB3AssetsMap, B3Stock } from "@/lib/b3";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
@@ -80,15 +80,13 @@ function CarteiraTermometroPage() {
     refetchInterval: 30000,
   });
 
-  // Mapeamento dos ativos da B3 para cotações e métricas atualizadas
+  // Mapeamento de todos os ativos da B3 (painel + universo de ações e FIIs)
   const b3AssetsMap = useMemo(() => {
-    const map = new Map<string, B3Stock>();
     try {
-      getB3Assets().forEach((a) => {
-        map.set(a.ticker.toUpperCase(), a);
-      });
-    } catch {}
-    return map;
+      return getAllB3AssetsMap();
+    } catch {
+      return new Map<string, B3Stock>();
+    }
   }, []);
 
   const removePosition = (id: string) => {
@@ -135,16 +133,20 @@ function CarteiraTermometroPage() {
     // Normalização segura do preço pago
     // Regra única: compras em BRL guardam o preço em reais; USD guardam em dólares.
     const stored = Number(pos.buyPriceUsd) || 0;
-    const price = pos.buyCurrency === "BRL" ? (rate > 0 ? stored / rate : 0) : stored;
 
     // Define a moeda padrão com base na categoria
     const defaultCur: "BRL" | "USD" = detectedCategory !== "CRIPTO" ? "BRL" : (pos.buyCurrency || "USD") as "BRL" | "USD";
     setEditCurrency(defaultCur);
     if (defaultCur === "BRL") {
-      const brl = pos.buyCurrency === "BRL" ? stored : price * rate;
+      // Se já estava em BRL, o valor armazenado é o próprio valor em reais.
+      // Se estava em USD, converte para BRL multiplicando pelo rate.
+      const brl = pos.buyCurrency === "BRL" ? stored : (rate > 0 ? stored * rate : stored);
       setEditBuyPrice(brl > 0 ? String(Number(brl.toFixed(2))) : "");
     } else {
-      setEditBuyPrice(price > 0 ? price.toFixed(6).replace(/\.?0+$/, "") : "");
+      // Se estava em BRL, converte para USD dividindo pelo rate.
+      // Se estava em USD, o valor armazenado é o próprio valor em dólares.
+      const usd = pos.buyCurrency === "BRL" ? (rate > 0 ? stored / rate : 0) : stored;
+      setEditBuyPrice(usd > 0 ? usd.toFixed(6).replace(/\.?0+$/, "") : "");
     }
     const cleanDate = pos.boughtAt || pos.date
       ? String(pos.boughtAt || pos.date).slice(0, 10)
