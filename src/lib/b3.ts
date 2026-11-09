@@ -690,7 +690,7 @@ export async function fetchOfficialSelicRate(): Promise<SelicRateInfo> {
       if (!isNaN(val) && val > 0) return { rate: val, isFallback: false, date: d };
     }
   } catch {}
-  return { rate: 13.75, isFallback: true, date: "06/11/2026" }; // Fallback oficial
+  return { rate: 13.75, isFallback: true, date: "valor fixo de referência" }; // Fallback oficial
 }
 
 // Aplica cotações em tempo real do pregão oficial sobre os ativos e recalcula múltiplos

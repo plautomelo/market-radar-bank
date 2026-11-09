@@ -69,7 +69,7 @@ function B3DividendosPage() {
   const [selicInfo, setSelicInfo] = useState<{ rate: number; isFallback: boolean; date: string }>({
     rate: 13.75,
     isFallback: true,
-    date: "06/11/2026",
+    date: "valor fixo de referência",
   });
   const [tableFilter, setTableFilter] = useState("");
   const [selectedFilter, setSelectedFilter] = useState<"ALL" | "DIVIDENDOS" | "FIIS" | "BEST" | "GRAHAM">("ALL");
