@@ -133,17 +133,16 @@ function CarteiraTermometroPage() {
     setEditMarketCategory(detectedCategory);
 
     // Normalização segura do preço pago
-    let price = Number(pos.buyPriceUsd) || 0;
-    const isB3detected = detectedCategory !== "CRIPTO";
-    if (isB3detected && price > 5 && pos.buyCurrency === "BRL") {
-      price = price / rate;
-    }
+    // Regra única: compras em BRL guardam o preço em reais; USD guardam em dólares.
+    const stored = Number(pos.buyPriceUsd) || 0;
+    const price = pos.buyCurrency === "BRL" ? (rate > 0 ? stored / rate : 0) : stored;
 
     // Define a moeda padrão com base na categoria
     const defaultCur: "BRL" | "USD" = detectedCategory !== "CRIPTO" ? "BRL" : (pos.buyCurrency || "USD") as "BRL" | "USD";
     setEditCurrency(defaultCur);
     if (defaultCur === "BRL") {
-      setEditBuyPrice(price > 0 ? (price * rate).toFixed(2) : "");
+      const brl = pos.buyCurrency === "BRL" ? stored : price * rate;
+      setEditBuyPrice(brl > 0 ? String(Number(brl.toFixed(2))) : "");
     } else {
       setEditBuyPrice(price > 0 ? price.toFixed(6).replace(/\.?0+$/, "") : "");
     }
@@ -180,7 +179,8 @@ function CarteiraTermometroPage() {
       return;
     }
 
-    const finalPriceUsd = editCurrency === "BRL" ? priceNum / rate : priceNum;
+    // Guarda na moeda informada (BRL em reais) — a conversão ocorre só na leitura.
+    const finalPriceUsd = priceNum;
 
     // Define o ID correto do ativo com base na categoria escolhida
     // Garante que a re-classificação do mercado seja salva junto com o registro
@@ -188,16 +188,8 @@ function CarteiraTermometroPage() {
       const isTarget = (editingPosition?.id && p.id === editingPosition.id) || (editingIndex !== null && idx === editingIndex);
       if (isTarget) {
         // Atualiza o id prefix e buyCurrency para refletir a categoria corrigida
-        let newId = p.id;
-        // Se o usuário mudou de CRIPTO para B3, garantimos que o id tenha prefixo b3_
-        if (editMarketCategory !== "CRIPTO" && !newId.startsWith("b3_")) {
-          newId = `b3_${editMarketCategory === "FII" ? "fii_" : ""}${p.symbol.toLowerCase()}_${Date.now()}`;
-        }
-        // Se o usuário mudou de B3 para CRIPTO, remove o prefixo b3_
-        if (editMarketCategory === "CRIPTO" && newId.startsWith("b3_")) {
-          newId = p.assetId || `cripto_${p.symbol.toLowerCase()}_${Date.now()}`;
-        }
-
+        // Mantém o mesmo id para não duplicar a compra na nuvem.
+        const newId = p.id;
         return {
           ...p,
           id: newId,
