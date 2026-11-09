@@ -94,3 +94,70 @@ export const fetchB3LiveQuotes = createServerFn({ method: "POST" })
 
     return results;
   });
+
+export interface B3IndexQuote {
+  symbol: "^BVSP";
+  name: string;
+  price: number;
+  change24h: number;
+  updatedAt: string;
+  isFallback: boolean;
+  marketState?: "OPEN" | "CLOSED";
+}
+
+const ALLOWED_INDEX_SYMBOLS = new Set(["^BVSP"]);
+let cachedIbovIndex: { quote: B3IndexQuote; cachedAtMs: number } | null = null;
+const IBOV_CACHE_TTL_MS = 60 * 1000;
+
+export const fetchB3IbovQuote = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async (): Promise<B3IndexQuote | null> => {
+    const symbol = "^BVSP";
+    if (!ALLOWED_INDEX_SYMBOLS.has(symbol)) return null;
+
+    if (cachedIbovIndex && Date.now() - cachedIbovIndex.cachedAtMs < IBOV_CACHE_TTL_MS) {
+      return cachedIbovIndex.quote;
+    }
+
+    try {
+      const ctrl = new AbortController();
+      const timeout = setTimeout(() => ctrl.abort(), 6000);
+      const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          Accept: "application/json",
+        },
+        signal: ctrl.signal,
+      });
+      clearTimeout(timeout);
+
+      if (res.ok) {
+        const json = await res.json();
+        const meta = json?.chart?.result?.[0]?.meta;
+        if (meta && typeof meta.regularMarketPrice === "number" && meta.regularMarketPrice > 0) {
+          const marketTimeSec = typeof meta.regularMarketTime === "number" ? meta.regularMarketTime : null;
+          const quoteTime = marketTimeSec ? new Date(marketTimeSec * 1000).toISOString() : new Date().toISOString();
+          const nowEpoch = Math.floor(Date.now() / 1000);
+          const marketState = determineMarketState(meta, nowEpoch);
+
+          const quote: B3IndexQuote = {
+            symbol: "^BVSP",
+            name: "IBOVESPA",
+            price: Number(meta.regularMarketPrice.toFixed(2)),
+            change24h: Number((meta.regularMarketChangePercent ?? 0).toFixed(2)),
+            updatedAt: quoteTime,
+            isFallback: false,
+            ...(marketState ? { marketState } : {}),
+          };
+          cachedIbovIndex = { quote, cachedAtMs: Date.now() };
+          return quote;
+        }
+      }
+    } catch {
+      if (cachedIbovIndex) {
+        return { ...cachedIbovIndex.quote, isFallback: true };
+      }
+    }
+    return null;
+  });

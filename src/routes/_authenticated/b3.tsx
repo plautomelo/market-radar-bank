@@ -48,7 +48,7 @@ import {
   getStoredB3Quotes,
   saveStoredB3Quotes,
 } from "@/lib/b3";
-import { fetchB3LiveQuotes } from "@/lib/b3.functions";
+import { fetchB3LiveQuotes, fetchB3IbovQuote, type B3IndexQuote } from "@/lib/b3.functions";
 import { b3StoredBuyPrice } from "@/lib/portfolio-math";
 import {
   getStoredPortfolio,
@@ -64,8 +64,10 @@ export const Route = createFileRoute("/_authenticated/b3")({
 
 function B3DividendosPage() {
   const getLiveQuotesFn = useServerFn(fetchB3LiveQuotes);
+  const getIbovQuoteFn = useServerFn(fetchB3IbovQuote);
 
   const [assets, setAssets] = useState<B3Stock[]>([]);
+  const [ibovQuote, setIbovQuote] = useState<B3IndexQuote | null>(null);
   const [selicInfo, setSelicInfo] = useState<{ rate: number; isFallback: boolean; date: string }>({
     rate: 13.75,
     isFallback: true,
@@ -113,6 +115,7 @@ function B3DividendosPage() {
       }
     });
     fetchOfficialSelicRate().then((info) => setSelicInfo(info));
+    getIbovQuoteFn().then((q) => { if (q) setIbovQuote(q); }).catch(() => {});
   }, []);
 
   // Executa auditoria manual e recálculo de integridade
@@ -159,13 +162,17 @@ function B3DividendosPage() {
 
       // Re-audita cotações com o servidor
       try {
-        const live = await getLiveQuotesFn({ data: current.map((a) => a.ticker) });
+        const [live, ibov] = await Promise.all([
+          getLiveQuotesFn({ data: current.map((a) => a.ticker) }),
+          getIbovQuoteFn(),
+        ]);
         if (live && Object.keys(live).length > 0) {
           saveStoredB3Quotes(live);
           setAuditedQuotes(live);
           setAssets(applyLiveQuotesToB3Assets(current, live));
           setLastAuditTime(new Date().toLocaleTimeString("pt-BR"));
         }
+        if (ibov) setIbovQuote(ibov);
       } catch {}
 
       toast.success("Indicadores e cotações da B3 auditados e atualizados!");
@@ -420,19 +427,56 @@ function B3DividendosPage() {
         </div>
 
         <div className="rounded-xl border border-border/50 bg-card/60 p-3.5">
-          <div className="text-[11px] font-mono text-muted-foreground">IBOVESPA (IBOV)</div>
-          <div className="mt-1.5 text-xl font-bold font-mono text-foreground">
-            128.450 <span className="text-xs text-emerald-400 font-normal">+0.48%</span>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-mono text-muted-foreground">IBOVESPA (IBOV)</span>
+            {ibovQuote ? (
+              ibovQuote.isFallback ? (
+                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                  OFFLINE / ESTIMADO
+                </span>
+              ) : (
+                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  AO VIVO
+                </span>
+              )
+            ) : (
+              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-muted/30 text-muted-foreground">
+                CARREGANDO...
+              </span>
+            )}
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground">Índice principal de Ações B3</div>
+          <div className="mt-1.5 text-xl font-bold font-mono text-foreground flex items-baseline gap-2">
+            {ibovQuote ? (
+              <>
+                {ibovQuote.price.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}
+                <span
+                  className={`text-xs font-normal ${
+                    ibovQuote.change24h >= 0 ? "text-emerald-400" : "text-rose-400"
+                  }`}
+                >
+                  {ibovQuote.change24h >= 0 ? `+${ibovQuote.change24h.toFixed(2)}%` : `${ibovQuote.change24h.toFixed(2)}%`}
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground text-base font-normal">—</span>
+            )}
+          </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">
+            {ibovQuote ? `Índice principal de Ações B3 (${new Date(ibovQuote.updatedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })})` : "Índice principal de Ações B3"}
+          </div>
         </div>
 
         <div className="rounded-xl border border-border/50 bg-card/60 p-3.5">
-          <div className="text-[11px] font-mono text-muted-foreground">IFIX (FIIs)</div>
-          <div className="mt-1.5 text-xl font-bold font-mono text-foreground">
-            3.342 <span className="text-xs text-emerald-400 font-normal">+0.22%</span>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-mono text-muted-foreground">IFIX (FIIs)</span>
+            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-muted/40 text-muted-foreground border border-border/40">
+              INDISPONÍVEL
+            </span>
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground">Índice de Fundos Imobiliários</div>
+          <div className="mt-1.5 text-xl font-bold font-mono text-foreground text-muted-foreground">
+            —
+          </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">Sem fonte gratuita confiável</div>
         </div>
       </div>
 
