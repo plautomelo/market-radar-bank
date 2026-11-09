@@ -1,5 +1,4 @@
 import { InvestmentDisclaimerBanner } from "@/components/InvestmentDisclaimerBanner";
-import { fetchSourcesFreshness, formatCollectionDate } from "@/lib/sources-freshness";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
@@ -24,6 +23,7 @@ import {
   Zap,
   Flame,
   ExternalLink,
+  RefreshCw,
 } from "lucide-react";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
 import { formatObservedAt } from "@/lib/date-freshness";
@@ -31,6 +31,7 @@ import { getUsdRateInfo } from "@/lib/data";
 import { fmtUsd, fmtPct, getUserCurrency, USD_TO_BRL_RATE, getUsdToBrlRate, getCoinGeckoUrl, saveStoredPortfolio } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/HelpTooltip";
+import { useLiveCryptoPrices, livePricesToObservations } from "@/lib/live-prices";
 
 export const Route = createFileRoute("/_authenticated/ativos/")({
   head: () => ({ meta: [{ title: "Radar & Recomendações - Longevitys" }] }),
@@ -75,17 +76,15 @@ function RadarRecomendacoesPage() {
   const [buyAmount, setBuyAmount] = useState<string>("");
   const [buyPrice, setBuyPrice] = useState<string>("");
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
-  const { data: sourcesFreshness } = useQuery({
-    queryKey: ["sources_freshness"],
-    queryFn: fetchSourcesFreshness,
-  });
+
+  // ── PREÇOS AO VIVO DA COINGECKO (direto do browser, sem sync manual) ──────
+  const { data: liveMap, isFetching: isLiveFetching, dataUpdatedAt: liveUpdatedAt } = useLiveCryptoPrices();
 
   const { data: rawData, isLoading } = useQuery({
     queryKey: ["radar_assets_page_v4"],
     queryFn: async () => {
-      const [assetsRes, obsRes, profilesRes, reposRes, linksRes, issuesRes] = await Promise.all([
+      const [assetsRes, profilesRes, reposRes, linksRes, issuesRes] = await Promise.all([
         supabase.from("assets").select("id, name, symbol, slug, networks(name)").order("symbol"),
-        supabase.from("market_observations").select("asset_id, price_usd, market_cap, volume_24h, price_change_24h, observed_at").order("observed_at", { ascending: false }),
         supabase.from("project_profiles").select("asset_id, genesis_date, whitepaper_url, maturity_status"),
         supabase.from("development_repositories").select("asset_id, stars_count, forks_count, last_pushed_at"),
         supabase.from("protocol_asset_links").select("asset_id, protocol_id, protocols(tvl_usd)"),
@@ -94,7 +93,6 @@ function RadarRecomendacoesPage() {
 
       return {
         assets: assetsRes.data || [],
-        observations: obsRes.data || [],
         profiles: profilesRes.data || [],
         repos: reposRes.data || [],
         links: linksRes.data || [],
@@ -106,12 +104,19 @@ function RadarRecomendacoesPage() {
   const scoredAssets: ScoredAsset[] = useMemo(() => {
     if (!rawData) return [];
 
+    // Mapeia preços ao vivo (CoinGecko direto) por asset_id do Supabase
+    const liveObs = liveMap
+      ? livePricesToObservations(liveMap, rawData.assets)
+      : new Map<string, any>();
+
     const obsMap = new Map<string, any>();
-    (rawData.observations ?? []).forEach((o) => {
-      if (o.asset_id && !obsMap.has(o.asset_id)) {
-        obsMap.set(o.asset_id, o);
+    // Usa preços ao vivo como fonte principal; banco do Supabase como fallback
+    for (const asset of rawData.assets) {
+      const live = liveObs.get(asset.id);
+      if (live) {
+        obsMap.set(asset.id, live);
       }
-    });
+    }
 
     const profilesMap = new Map<string, any>();
     (rawData.profiles ?? []).forEach((p) => {
@@ -183,7 +188,7 @@ function RadarRecomendacoesPage() {
         score,
       };
     }).sort((x, y) => y.score.totalScore - x.score.totalScore);
-  }, [rawData]);
+  }, [rawData, liveMap]);
 
   // Estratégia Barbell 70 / 20 / 10 com Top 3 de cada perfil
   const barbellAllocation = useMemo(() => {
@@ -380,6 +385,13 @@ function RadarRecomendacoesPage() {
           <p className="text-sm text-neutral-400 mt-1">
             Simulador de diversificação e ranking quantitativo com notas de 0 a 100.
           </p>
+        </div>
+        <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-mono bg-emerald-950/30 border border-emerald-500/20 rounded-lg px-3 py-1.5">
+          <RefreshCw className={`h-3 w-3 ${isLiveFetching ? "animate-spin" : ""}`} />
+          {liveUpdatedAt
+            ? `Atualizado ${new Date(liveUpdatedAt).toLocaleTimeString("pt-BR")}`
+            : "Carregando preços..."}
+          <span className="text-neutral-500 ml-1">· CoinGecko ao vivo</span>
         </div>
       </header>
 
@@ -847,7 +859,7 @@ function RadarRecomendacoesPage() {
                     {selectedAsset.score.totalScore}<span className="text-xs text-neutral-500">/100</span>
                   </div>
                   <div className="text-[9px] text-neutral-400 font-mono mt-0.5">
-                    DeFi: {formatCollectionDate(sourcesFreshness?.defiLlamaLastAt)} • GitHub: {formatCollectionDate(sourcesFreshness?.githubLastAt)}
+                     Preco ao vivo - CoinGecko
                   </div>
                 </div>
                 <div

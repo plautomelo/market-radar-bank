@@ -1,5 +1,5 @@
 import { InvestmentDisclaimerBanner } from "@/components/InvestmentDisclaimerBanner";
-import { fetchSourcesFreshness, formatCollectionDate } from "@/lib/sources-freshness";
+import { useLiveCryptoPrices } from "@/lib/live-prices";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo, useEffect } from "react";
@@ -77,10 +77,7 @@ const PALETTE = [
 function Dashboard() {
   const [positions, setPositions] = useState<PortfolioPosition[]>([]);
   const [hideValues, setHideValues] = useState<boolean>(false);
-  const { data: sourcesFreshness } = useQuery({
-    queryKey: ["sources_freshness"],
-    queryFn: fetchSourcesFreshness,
-  });
+  const { data: liveMap } = useLiveCryptoPrices();
   const userCur = useUserCurrency();
   const rate = getUsdToBrlRate();
 
@@ -88,34 +85,44 @@ function Dashboard() {
     syncPortfolioWithCloud().then((items) => setPositions(items));
   }, []);
 
-  // Busca dados unificados de ativos e cotações da CoinGecko
+  // Busca dados unificados de ativos (sem market_observations — preços vêm da CoinGecko ao vivo)
   const { data: rawData, isLoading } = useQuery({
     queryKey: ["radar_unified_data_v3"],
     queryFn: async () => {
-      const [assetsRes, obsRes, profilesRes] = await Promise.all([
+      const [assetsRes, profilesRes] = await Promise.all([
         supabase.from("assets").select("id, name, symbol, slug, networks(name)").order("symbol"),
-        supabase.from("market_observations").select("asset_id, price_usd, market_cap, volume_24h, price_change_24h, observed_at").order("observed_at", { ascending: false }),
         supabase.from("project_profiles").select("asset_id, maturity_status"),
       ]);
 
       return {
         assets: assetsRes.data || [],
-        observations: obsRes.data || [],
+        observations: [] as any[], // preços vêm de liveMap agora
         profiles: profilesRes.data || [],
       };
     },
     refetchInterval: 30000,
   });
 
-  // Mapa com a cotação mais recente de cada ativo
+  // Mapa com a cotação mais recente de cada ativo (CoinGecko ao vivo, indexado por asset_id via símbolo)
   const latestMarket = useMemo(() => {
     const map = new Map<string, any>();
-    if (!rawData) return map;
-    rawData.observations.forEach((obs) => {
-      if (!map.has(obs.asset_id)) map.set(obs.asset_id, obs);
+    if (!rawData || !liveMap) return map;
+    rawData.assets.forEach((a: any) => {
+      const sym = (a.symbol || "").toUpperCase();
+      const live = liveMap.get(sym);
+      if (live) {
+        map.set(a.id, {
+          asset_id: a.id,
+          price_usd: live.price_usd,
+          market_cap: live.market_cap,
+          volume_24h: live.volume_24h,
+          price_change_24h: live.price_change_24h,
+          observed_at: live.observed_at,
+        });
+      }
     });
     return map;
-  }, [rawData]);
+  }, [rawData, liveMap]);
 
   // Ativos calculados pelo algoritmo quantitativo do Radar
   const scoredAssets: ScoredAsset[] = useMemo(() => {
@@ -435,7 +442,7 @@ function Dashboard() {
                   Score de Longevidade: <strong className="text-emerald-400">{topAlphaAsset.score.totalScore}/100</strong>
                 </span>
                 <span className="text-[10px] text-neutral-400 font-mono">
-                  DeFi: {formatCollectionDate(sourcesFreshness?.defiLlamaLastAt)} • GitHub: {formatCollectionDate(sourcesFreshness?.githubLastAt)}
+                   Preco ao vivo - CoinGecko
                 </span>
               </div>
 

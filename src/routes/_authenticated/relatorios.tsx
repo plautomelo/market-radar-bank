@@ -1,10 +1,9 @@
 import { InvestmentDisclaimerBanner } from "@/components/InvestmentDisclaimerBanner";
 import { normalizeBuyPriceUsd } from "@/lib/portfolio-math";
+import { useLiveCryptoPrices } from "@/lib/live-prices";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
 import {
   Wallet,
   TrendingUp,
@@ -84,23 +83,33 @@ function CarteiraTermometroPage() {
     }
   };
 
-  // Busca cotações atuais de mercado de Cripto no Supabase
-  const { data: latestMarket = new Map<string, any>() } = useQuery({
-    queryKey: ["portfolio_market_feed"],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("market_observations")
-        .select("asset_id, price_usd, market_cap, volume_24h, price_change_24h, observed_at")
-        .order("observed_at", { ascending: false });
+  // Busca cotações de Cripto ao vivo via CoinGecko (direto do browser, sem sync manual)
+  const { data: liveMap } = useLiveCryptoPrices();
 
-      const map = new Map<string, any>();
-      (data || []).forEach((obs) => {
-        if (!map.has(obs.asset_id)) map.set(obs.asset_id, obs);
-      });
-      return map;
-    },
-    refetchInterval: 30000,
-  });
+  // Mapa com a cotação mais recente de cada ativo de cripto (por assetId)
+  // Indexa liveMap (por símbolo) → resolve por assetId usando posições da carteira
+  const latestMarket = useMemo(() => {
+    const map = new Map<string, any>();
+    if (!liveMap) return map;
+    // Para cada posição de cripto, tenta encontrar o preço ao vivo pelo símbolo
+    positions.forEach((p) => {
+      if (p.marketCategory === "CRIPTO" && p.symbol) {
+        const sym = p.symbol.toUpperCase();
+        const live = liveMap.get(sym);
+        if (live && p.assetId) {
+          map.set(p.assetId, {
+            asset_id: p.assetId,
+            price_usd: live.price_usd,
+            market_cap: live.market_cap,
+            volume_24h: live.volume_24h,
+            price_change_24h: live.price_change_24h,
+            observed_at: live.observed_at,
+          });
+        }
+      }
+    });
+    return map;
+  }, [liveMap, positions]);
 
   // Mapeamento de todos os ativos da B3 (painel + universo de ações e FIIs)
   const b3AssetsMap = useMemo(() => {
