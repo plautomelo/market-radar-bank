@@ -388,7 +388,15 @@ function B3DividendosPage() {
         <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3.5">
           <div className="flex items-center justify-between text-[11px] font-mono text-emerald-400">
             <span>SELIC META OFICIAL</span>
-            <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-bold">BCB LIVE</span>
+            {selicInfo.isFallback ? (
+              <span className="rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 px-1.5 py-0.5 text-[9px] font-bold">
+                OFFLINE / ESTIMADO ({selicInfo.date})
+              </span>
+            ) : (
+              <span className="rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 px-1.5 py-0.5 text-[9px] font-bold">
+                BCB LIVE ({selicInfo.date})
+              </span>
+            )}
           </div>
           <div className="mt-1.5 text-xl font-bold font-mono text-foreground">
             {selicInfo.rate.toFixed(2)}% <span className="text-xs font-normal text-muted-foreground">a.a.</span>
@@ -397,7 +405,14 @@ function B3DividendosPage() {
         </div>
 
         <div className="rounded-xl border border-border/50 bg-card/60 p-3.5">
-          <div className="text-[11px] font-mono text-muted-foreground">CDI ESTIMADO</div>
+          <div className="flex items-center justify-between text-[11px] font-mono text-muted-foreground">
+            <span>CDI ESTIMADO</span>
+            {selicInfo.isFallback && (
+              <span className="rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold px-1 py-0.2">
+                ESTIMADO
+              </span>
+            )}
+          </div>
           <div className="mt-1.5 text-xl font-bold font-mono text-foreground">
             {(selicInfo.rate - 0.10).toFixed(2)}% <span className="text-xs font-normal text-muted-foreground">a.a.</span>
           </div>
@@ -714,15 +729,27 @@ function B3DividendosPage() {
                     {asset.sector}
                   </td>
 
-                  <td className="py-3 px-4 text-right font-mono font-bold text-foreground">
-                    R$ {asset.current_price.toFixed(2)}
-                    {asset.change_24h !== 0 && (
-                      <span
-                        className={`block text-[10px] font-normal ${
-                          asset.change_24h >= 0 ? "text-emerald-400" : "text-rose-400"
-                        }`}
-                      >
-                        {asset.change_24h >= 0 ? `+${asset.change_24h}%` : `${asset.change_24h}%`}
+                  <td className="py-3 px-4 text-right font-mono">
+                    <div className="font-bold text-foreground">R$ {asset.current_price.toFixed(2)}</div>
+                    {auditedQuotes[asset.ticker] ? (
+                      <div className="text-[10px] space-y-0.5">
+                        <span className={asset.change_24h >= 0 ? "text-emerald-400" : "text-rose-400"}>
+                          {asset.change_24h >= 0 ? `+${asset.change_24h}%` : `${asset.change_24h}%`}
+                        </span>
+                        <span className="block text-[9px] text-muted-foreground">
+                          cotação de {new Date(auditedQuotes[asset.ticker]?.updatedAt || "").toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                        </span>
+                        <span className={`inline-block px-1 rounded text-[8px] font-bold ${
+                          auditedQuotes[asset.ticker]?.marketState === "OPEN"
+                            ? "bg-emerald-500/15 text-emerald-400"
+                            : "bg-zinc-500/20 text-zinc-400"
+                        }`}>
+                          {auditedQuotes[asset.ticker]?.marketState === "OPEN" ? "🟢 PREGÃO ABERTO" : "🔴 PREGÃO FECHADO"}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="inline-block mt-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-400 px-1 py-0.5 text-[9px] font-bold font-mono">
+                        OFFLINE / ESTIMADO (06/11/2026)
                       </span>
                     )}
                   </td>
@@ -981,7 +1008,15 @@ function B3DividendosPage() {
                 <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   <span>Setor: <strong className="text-foreground">{selectedAsset.sector}</strong></span>
                   <span>•</span>
-                  <span>Cotação: <strong className="font-mono text-emerald-400">R$ {selectedAsset.current_price.toFixed(2)}</strong></span>
+                  <span>Cotação: <strong className="font-mono text-emerald-400">R$ {selectedAsset.current_price.toFixed(2)}</strong> {auditedQuotes[selectedAsset.ticker] ? (
+                    <span className="text-[10px] text-muted-foreground font-mono ml-1">
+                      (cotação de {new Date(auditedQuotes[selectedAsset.ticker]?.updatedAt || "").toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} • {auditedQuotes[selectedAsset.ticker]?.marketState === "OPEN" ? "🟢 Aberto" : "🔴 Fechado"})
+                    </span>
+                  ) : (
+                    <span className="rounded bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-bold px-1.5 py-0.5 ml-1">
+                      OFFLINE / ESTIMADO (06/11/2026)
+                    </span>
+                  )}</span>
                   <span>•</span>
                   <span>DY 12M: <strong className="font-mono text-emerald-400">{selectedAsset.dividend_yield.toFixed(1)}%</strong></span>
                 </div>
