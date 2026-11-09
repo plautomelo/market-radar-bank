@@ -156,7 +156,7 @@ export async function syncPortfolioWithCloud(): Promise<PortfolioPosition[]> {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return localItems;
 
-    const cloudRaw = user.user_metadata?.portfolio;
+    const cloudRaw = user.user_metadata?.["portfolio"];
     const cloudItems: PortfolioPosition[] = Array.isArray(cloudRaw) ? cloudRaw : [];
 
     // Caso 1: Celular novo / cache limpo -> baixa da nuvem
