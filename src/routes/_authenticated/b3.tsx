@@ -793,7 +793,7 @@ function B3DividendosPage() {
                       </div>
                     ) : (
                       <span className="inline-block mt-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-400 px-1 py-0.5 text-[9px] font-bold font-mono">
-                        OFFLINE / ESTIMADO (06/11/2026)
+                        OFFLINE / ESTIMADO (valor fixo de referência)
                       </span>
                     )}
                   </td>
@@ -1058,7 +1058,7 @@ function B3DividendosPage() {
                     </span>
                   ) : (
                     <span className="rounded bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-bold px-1.5 py-0.5 ml-1">
-                      OFFLINE / ESTIMADO (06/11/2026)
+                      OFFLINE / ESTIMADO (valor fixo de referência)
                     </span>
                   )}</span>
                   <span>•</span>
