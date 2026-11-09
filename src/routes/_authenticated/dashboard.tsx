@@ -37,6 +37,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatObservedAt } from "@/lib/date-freshness";
 import { getUsdRateInfo } from "@/lib/data";
 import { fmtUsd, fmtPct, useUserCurrency, getUsdToBrlRate, getCoinGeckoUrl, getStoredPortfolio, PortfolioPosition, syncPortfolioWithCloud } from "@/lib/data";
+import { normalizeBuyPriceUsd } from "@/lib/portfolio-math";
+import { getB3Assets, B3Stock } from "@/lib/b3";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
 import { Button } from "@/components/ui/button";
 
@@ -150,6 +152,17 @@ function Dashboard() {
     });
   }, [rawData]);
 
+  // Mapeamento dos ativos da B3 para cotações e métricas atualizadas
+  const b3AssetsMap = useMemo(() => {
+    const map = new Map<string, B3Stock>();
+    try {
+      getB3Assets().forEach((a) => {
+        map.set(a.ticker.toUpperCase(), a);
+      });
+    } catch {}
+    return map;
+  }, []);
+
   // Ativo Destaque de Decisão (Alpha Pick do Radar com Maior Score e Sinal Forte)
   const topAlphaAsset = useMemo(() => {
     if (scoredAssets.length === 0) return null;
@@ -162,10 +175,41 @@ function Dashboard() {
     let totalCurrent = 0;
 
     const items = positions.map((p) => {
-      const m = latestMarket.get(p.assetId);
-      const currentPrice = m ? Number(m.price_usd || 0) : (p.buyPriceUsd || 0);
-      const invested = (p.amount || 0) * (p.buyPriceUsd || 0);
-      const currentValue = (p.amount || 0) * currentPrice;
+      const symUpper = p.symbol ? p.symbol.toUpperCase() : "";
+      const b3Asset = b3AssetsMap.get(symUpper) || b3AssetsMap.get(p.assetId?.toUpperCase());
+      const isB3 =
+        p.marketCategory === "ACAO" ||
+        p.marketCategory === "FII" ||
+        p.id?.startsWith("b3_") ||
+        Boolean(b3Asset);
+
+      const normalizedBuyPriceUsd = normalizeBuyPriceUsd(p, rate);
+
+      let currentPriceUsd = normalizedBuyPriceUsd;
+      let isFallbackPrice = false;
+      if (isB3) {
+        if (b3Asset && b3Asset.current_price > 0) {
+          currentPriceUsd = b3Asset.current_price / rate;
+          // Se não houver cotação ao vivo no cache local, é preço de catálogo (fallback)
+          const liveStored = typeof window !== "undefined" ? localStorage.getItem("b3_live_market_quotes_v1") : null;
+          const quotes = liveStored ? JSON.parse(liveStored) : {};
+          if (!quotes[b3Asset.ticker]) {
+            isFallbackPrice = true;
+          }
+        } else {
+          isFallbackPrice = true;
+        }
+      } else {
+        const m = latestMarket.get(p.assetId);
+        if (m && m.price_usd) {
+          currentPriceUsd = Number(m.price_usd);
+        } else {
+          isFallbackPrice = true;
+        }
+      }
+
+      const invested = (p.amount || 0) * normalizedBuyPriceUsd;
+      const currentValue = (p.amount || 0) * currentPriceUsd;
       const pnlUsd = currentValue - invested;
       const pnlPct = invested > 0 ? (pnlUsd / invested) * 100 : 0;
 
@@ -174,7 +218,9 @@ function Dashboard() {
 
       return {
         ...p,
-        currentPrice,
+        isB3,
+        isFallbackPrice,
+        currentPrice: currentPriceUsd,
         invested,
         currentValue,
         pnlUsd,
@@ -199,7 +245,7 @@ function Dashboard() {
       totalPnlPct,
       allocationData,
     };
-  }, [positions, latestMarket]);
+  }, [positions, latestMarket, b3AssetsMap, rate]);
 
   // Top 5 Ativos do Radar por Score
   const topRadarAssets = useMemo(() => {
@@ -693,7 +739,14 @@ function Dashboard() {
                       {hideValues ? "•••" : fmtUsd(row.buyPriceUsd)}
                     </td>
                     <td className="py-3 px-3 text-white font-semibold">
-                      {fmtUsd(row.currentPrice)}
+                      <div className="flex items-center gap-1.5">
+                        <span>{fmtUsd(row.currentPrice)}</span>
+                        {row.isFallbackPrice && (
+                          <span className="rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 px-1 py-0.2 text-[9px] font-bold">
+                            OFFLINE / ESTIMADO
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-3 text-emerald-400 font-bold">
                       {hideValues ? "••••••••" : fmtUsd(row.currentValue)}

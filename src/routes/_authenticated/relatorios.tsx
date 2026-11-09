@@ -285,14 +285,24 @@ function CarteiraTermometroPage() {
 
       // Preço atual de mercado
       let currentPriceUsd = normalizedBuyPriceUsd;
+      let isFallbackPrice = false;
       if (isB3) {
         if (b3Asset && b3Asset.current_price > 0) {
           currentPriceUsd = b3Asset.current_price / rate;
+          const liveStored = typeof window !== "undefined" ? localStorage.getItem("b3_live_market_quotes_v1") : null;
+          const quotes = liveStored ? JSON.parse(liveStored) : {};
+          if (!quotes[b3Asset.ticker]) {
+            isFallbackPrice = true;
+          }
+        } else {
+          isFallbackPrice = true;
         }
       } else {
         const m = latestMarket.get(p.assetId);
         if (m && m.price_usd) {
           currentPriceUsd = Number(m.price_usd);
+        } else {
+          isFallbackPrice = true;
         }
       }
 
@@ -425,6 +435,7 @@ function CarteiraTermometroPage() {
         ...p,
         _idx: pIdx,
         isB3,
+        isFallbackPrice,
         marketCategory,
         b3Asset,
         currentPrice: currentPriceUsd,
@@ -988,7 +999,14 @@ function CarteiraTermometroPage() {
                     </td>
 
                     <td className="px-4 py-3 font-mono text-xs">
-                      <div className="text-white font-bold">{fmtUsd(row.currentPrice)}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-white font-bold">{fmtUsd(row.currentPrice)}</span>
+                        {row.isFallbackPrice && (
+                          <span className="rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 px-1 py-0.2 text-[9px] font-bold">
+                            OFFLINE / ESTIMADO
+                          </span>
+                        )}
+                      </div>
                       {row.isB3 && row.b3Asset && (
                         <div className="text-[11px] text-emerald-400 font-medium">
                           DY {row.b3Asset.dividend_yield.toFixed(1)}%
