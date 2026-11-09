@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { validateB3Tickers } from "./b3-tickers";
+import { determineMarketState } from "./b3-market-state";
 
 export interface B3LiveMarketQuote {
   ticker: string;
@@ -60,16 +61,8 @@ export const fetchB3LiveQuotes = createServerFn({ method: "POST" })
             const marketTimeSec = typeof meta.regularMarketTime === "number" ? meta.regularMarketTime : null;
             const quoteTime = marketTimeSec ? new Date(marketTimeSec * 1000).toISOString() : now;
 
-            // Determina se o pregão da B3 está aberto ou fechado
-            let marketState: "OPEN" | "CLOSED" = "CLOSED";
-            const regPeriod = meta.currentTradingPeriod?.regular;
-            if (regPeriod && typeof regPeriod.start === "number" && typeof regPeriod.end === "number") {
-              if (nowEpoch >= regPeriod.start && nowEpoch <= regPeriod.end) {
-                marketState = "OPEN";
-              }
-            } else if (meta.marketState === "REGULAR") {
-              marketState = "OPEN";
-            }
+            // Determina se o pregão da B3 está aberto ou fechado derivado do Yahoo
+            const marketState = determineMarketState(meta, nowEpoch);
 
             const quote: B3LiveMarketQuote = {
               ticker: cleanTicker,
@@ -79,7 +72,7 @@ export const fetchB3LiveQuotes = createServerFn({ method: "POST" })
               ...(meta.fiftyTwoWeekLow ? { low52: Number(meta.fiftyTwoWeekLow.toFixed(2)) } : {}),
               updatedAt: quoteTime,
               marketTime: marketTimeSec ?? undefined,
-              marketState,
+              ...(marketState ? { marketState } : {}),
             };
 
             results[cleanTicker] = quote;
