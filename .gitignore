@@ -31,6 +31,3 @@ dist-ssr
 *.sln
 *.sw?
 
-# Env files
-.env
-.env.*
