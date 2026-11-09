@@ -13,4 +13,4 @@
 - Research tables are read-only for signed-in users via RLS; all writes go through admin-checked server functions using the service-role client, so data integrity can't be bypassed from the browser.
 - Asset identity comes from `src/lib/identity.ts` canonical keys (network + normalized contract, or network + native code), never symbol alone.
 - External API calls live only in `*.functions.ts` server functions; each run is logged in `collection_runs`.
-- The first account to sign up becomes admin (DB trigger); later accounts are viewers.
+- Every new signup becomes a viewer (DB trigger); admin is granted only by a manual backend change, so a public signup can never claim admin.
