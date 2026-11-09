@@ -187,15 +187,10 @@ export async function syncPortfolioWithCloud(): Promise<PortfolioPosition[]> {
 
     // Caso 3: Ambos possuem compras -> mescla por id para não perder dados
     if (cloudItems.length > 0 && localItems.length > 0) {
-      const mergedMap = new Map<string, PortfolioPosition>();
-      cloudItems.forEach((c) => mergedMap.set(c.id, c));
-      localItems.forEach((l) => mergedMap.set(l.id, l));
-      const merged = Array.from(mergedMap.values());
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-      if (merged.length !== cloudItems.length) {
-        await supabase.auth.updateUser({ data: { portfolio: merged } });
-      }
-      return merged;
+      // A nuvem é a fonte da verdade: toda edição/exclusão já é gravada lá,
+      // então mesclar com o cache local ressuscitaria itens apagados.
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cloudItems));
+      return cloudItems;
     }
   } catch (err) {
     console.warn("Sync portfolio with cloud failed:", err);
