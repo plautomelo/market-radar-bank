@@ -139,6 +139,17 @@ function Dashboard() {
     });
   }, [rawData, latestMarket]);
 
+  // Data da última observação/coleta do CoinGecko
+  const latestCoinGeckoDate = useMemo(() => {
+    if (!rawData?.observations?.length) return null;
+    const firstWithDate = rawData.observations.find((o) => o?.observed_at);
+    if (!firstWithDate?.observed_at) return null;
+    return new Date(firstWithDate.observed_at).toLocaleString("pt-BR", {
+      dateStyle: "short",
+      timeStyle: "short",
+    });
+  }, [rawData]);
+
   // Ativo Destaque de Decisão (Alpha Pick do Radar com Maior Score e Sinal Forte)
   const topAlphaAsset = useMemo(() => {
     if (scoredAssets.length === 0) return null;
@@ -630,7 +641,7 @@ function Dashboard() {
           <div>
             <h3 className="text-sm font-bold text-white">Extrato de Posições da Minha Carteira</h3>
             <p className="text-xs text-neutral-400 mt-0.5">
-              Valores calculados com a cotação CoinGecko em tempo real e câmbio comercial.
+              Valores calculados com a última coleta CoinGecko ({latestCoinGeckoDate ? `[${latestCoinGeckoDate}]` : "[data/hora desconhecida]"}) e câmbio de referência fixo.
             </p>
           </div>
           <Link to="/relatorios">
