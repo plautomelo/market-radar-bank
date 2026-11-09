@@ -34,6 +34,7 @@ import {
   YAxis,
 } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
+import { formatObservedAt } from "@/lib/date-freshness";
 import { fmtUsd, fmtPct, useUserCurrency, getUsdToBrlRate, getCoinGeckoUrl, getStoredPortfolio, PortfolioPosition, syncPortfolioWithCloud } from "@/lib/data";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,7 @@ interface ScoredAsset {
   market_cap: number | null;
   volume_24h: number | null;
   price_change_24h: number | null;
+  observed_at?: string | null;
   network_name: string | null;
   maturity_status: string | null;
   score: AssetScoreBreakdown;
@@ -129,6 +131,7 @@ function Dashboard() {
         market_cap: obs ? Number(obs.market_cap) : null,
         volume_24h: obs ? Number(obs.volume_24h) : null,
         price_change_24h: obs ? Number(obs.price_change_24h) : null,
+        observed_at: obs?.observed_at || null,
         maturity_status: null,
         score,
       };
@@ -422,6 +425,20 @@ function Dashboard() {
                 <span className="text-[10px] text-neutral-500 uppercase block">Rede</span>
                 <span className="font-bold text-neutral-300">{topAlphaAsset.network_name}</span>
               </div>
+              <div className="col-span-2 pt-1 border-t border-neutral-800/80">
+                {(() => {
+                  const f = formatObservedAt(topAlphaAsset.observed_at);
+                  return (
+                    <span className={`inline-block text-[10px] font-mono px-2 py-0.5 rounded border ${
+                      f.isAmber
+                        ? "bg-amber-500/15 border-amber-500/30 text-amber-300 font-bold"
+                        : "bg-neutral-800 border-neutral-700 text-neutral-400"
+                    }`}>
+                      🕒 {f.text}
+                    </span>
+                  );
+                })()}
+              </div>
             </div>
           </div>
         </section>
@@ -542,9 +559,21 @@ function Dashboard() {
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     </div>
-                    <span className="text-[11px] text-neutral-400 font-mono">
-                      {fmtUsd(asset.price_usd)}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] text-neutral-400 font-mono">
+                        {fmtUsd(asset.price_usd)}
+                      </span>
+                      {(() => {
+                        const f = formatObservedAt(asset.observed_at);
+                        return (
+                          <span className={`text-[9px] font-mono px-1 py-0.2 rounded ${
+                            f.isAmber ? "text-amber-400 bg-amber-500/10 border border-amber-500/20" : "text-neutral-500"
+                          }`}>
+                            {f.text}
+                          </span>
+                        );
+                      })()}
+                    </div>
                   </div>
                 </div>
 

@@ -24,6 +24,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { calculateAssetScore, AssetScoreBreakdown } from "@/lib/scoring";
+import { formatObservedAt } from "@/lib/date-freshness";
 import { fmtUsd, fmtPct, getUserCurrency, USD_TO_BRL_RATE, getUsdToBrlRate, getCoinGeckoUrl, saveStoredPortfolio } from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { HelpTooltip } from "@/components/HelpTooltip";
@@ -42,6 +43,7 @@ interface ScoredAsset {
   market_cap: number | null;
   volume_24h: number | null;
   price_change_24h: number | null;
+  observed_at?: string | null;
   network_name: string | null;
   maturity_status: string | null;
   genesis_date: string | null;
@@ -162,6 +164,7 @@ function RadarRecomendacoesPage() {
         market_cap: obs ? Number(obs.market_cap) : null,
         volume_24h: obs ? Number(obs.volume_24h) : null,
         price_change_24h: obs ? Number(obs.price_change_24h) : null,
+        observed_at: obs?.observed_at || null,
         maturity_status: profile?.maturity_status,
         genesis_date: profile?.genesis_date,
         has_whitepaper: Boolean(profile?.whitepaper_url),
@@ -760,12 +763,24 @@ function RadarRecomendacoesPage() {
                             <ExternalLink className="h-3 w-3" />
                           </a>
                         </div>
-                        <div
-                          className={`text-[11px] ${
-                            (asset.price_change_24h ?? 0) >= 0 ? "text-emerald-400" : "text-red-400"
-                          }`}
-                        >
-                          {fmtPct(asset.price_change_24h)}
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span
+                            className={`text-[11px] ${
+                              (asset.price_change_24h ?? 0) >= 0 ? "text-emerald-400" : "text-red-400"
+                            }`}
+                          >
+                            {fmtPct(asset.price_change_24h)}
+                          </span>
+                          {(() => {
+                            const f = formatObservedAt(asset.observed_at);
+                            return (
+                              <span className={`text-[9px] font-mono px-1 py-0.2 rounded ${
+                                f.isAmber ? "text-amber-300 bg-amber-500/15 border border-amber-500/30 font-semibold" : "text-neutral-500"
+                              }`}>
+                                {f.text}
+                              </span>
+                            );
+                          })()}
                         </div>
                       </td>
 
