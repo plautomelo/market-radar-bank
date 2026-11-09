@@ -28,6 +28,7 @@ import {
   AlertTriangle,
   AlertOctagon,
   ShieldAlert,
+  TriangleAlert,
   ThumbsUp,
   ThumbsDown,
 } from "lucide-react";
@@ -442,6 +443,11 @@ function B3DividendosPage() {
               </div>
             </div>
           </div>
+          {/* AVISO ÂMBAR DE FUNDAMENTOS DESATUALIZADOS */}
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-300 flex items-center gap-2">
+            <TriangleAlert className="h-4 w-4 shrink-0 text-amber-400" />
+            <span>Fundamentos desatualizados (base: 2024 ou desconhecida). Confira em fonte oficial antes de decidir.</span>
+          </div>
 
           <div className="space-y-2">
             {top5Acoes.map((stock, idx) => (
@@ -517,6 +523,11 @@ function B3DividendosPage() {
                 </p>
               </div>
             </div>
+          </div>
+          {/* AVISO ÂMBAR DE FUNDAMENTOS DESATUALIZADOS */}
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-300 flex items-center gap-2">
+            <TriangleAlert className="h-4 w-4 shrink-0 text-amber-400" />
+            <span>Fundamentos desatualizados (base: 2024 ou desconhecida). Confira em fonte oficial antes de decidir.</span>
           </div>
 
           <div className="space-y-2">
@@ -724,7 +735,11 @@ function B3DividendosPage() {
                   </td>
 
                   <td className="py-3 px-4 text-right font-mono">
-                    {asset.graham_price > 0 ? (
+                    {asset.is_fundamentals_outdated ? (
+                      <span className="inline-block text-[10px] font-mono text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded px-1.5 py-0.5" title={asset.fundamentals_warning || "Fundamentos desatualizados"}>
+                        SINAL SUSPENSO
+                      </span>
+                    ) : asset.graham_price > 0 ? (
                       <>
                         <span className="font-bold text-foreground">R$ {asset.graham_price.toFixed(2)}</span>
                         <span
@@ -741,7 +756,11 @@ function B3DividendosPage() {
                   </td>
 
                   <td className="py-3 px-4 text-right font-mono">
-                    {asset.bazin_price > 0 ? (
+                    {asset.is_fundamentals_outdated ? (
+                      <span className="inline-block text-[10px] font-mono text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded px-1.5 py-0.5" title={asset.fundamentals_warning || "Fundamentos desatualizados"}>
+                        SINAL SUSPENSO
+                      </span>
+                    ) : asset.bazin_price > 0 ? (
                       <>
                         <span className="font-bold text-foreground">R$ {asset.bazin_price.toFixed(2)}</span>
                         <span
@@ -968,6 +987,16 @@ function B3DividendosPage() {
                 </div>
               </div>
             </div>
+
+            {selectedAsset.is_fundamentals_outdated && (
+              <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/15 p-3 text-xs text-amber-300 flex items-start gap-2.5">
+                <TriangleAlert className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
+                <div>
+                  <strong className="font-bold block text-amber-200">Fundamentos desatualizados (base: {selectedAsset.fundamentals_as_of || "desconhecida"})</strong>
+                  <span>Confira em fonte oficial antes de decidir. Sinais de compra Graham/Bazin foram suspensos.</span>
+                </div>
+              </div>
+            )}
 
             {/* SELO DE AUDITORIA E CONFERÊNCIA COM O MERCADO EM TEMPO REAL */}
             <div className="mt-3 flex flex-wrap items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 text-xs gap-2">

@@ -335,7 +335,14 @@ function CarteiraTermometroPage() {
 
       if (isB3 && b3Asset) {
         // Lógica do Termômetro para Ativos da B3 (Ações e FIIs)
-        if (b3Asset.signal === "FORTE COMPRA") {
+        if (b3Asset.is_fundamentals_outdated) {
+          thermometer = {
+            signal: "FUNDAMENTOS DESATUALIZADOS",
+            action: "⚠️ CAUTELA / VERIFICAR BALANÇO",
+            badgeClass: "bg-amber-500/20 text-amber-300 border-amber-500/30",
+            tip: b3Asset.fundamentals_warning || `Fundamentos desatualizados (base: ${b3Asset.fundamentals_as_of || "desconhecida"}). Confira em fonte oficial antes de decidir.`,
+          };
+        } else if (b3Asset.signal === "FORTE COMPRA") {
           thermometer = {
             signal: "OPORTUNIDADE DE OURO B3",
             action: "🟢 COMPRA FORTE (DESCONTO)",
