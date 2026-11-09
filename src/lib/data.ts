@@ -13,17 +13,27 @@ export function useIsAdmin() {
 }
 
 const DEFAULT_USD_TO_BRL_RATE = 5.50;
+export const DEFAULT_USD_FALLBACK_DATE = "06/11/2026";
 
-export function getUsdToBrlRate(): number {
-  if (typeof window === "undefined") return DEFAULT_USD_TO_BRL_RATE;
+export function getUsdRateInfo(): { rate: number; isFallback: boolean; date: string } {
+  if (typeof window === "undefined") {
+    return { rate: DEFAULT_USD_TO_BRL_RATE, isFallback: true, date: DEFAULT_USD_FALLBACK_DATE };
+  }
   try {
     const cached = localStorage.getItem("crypto_radar_usd_brl_rate_v1");
+    const cachedDate = localStorage.getItem("crypto_radar_usd_brl_date_v1");
     if (cached) {
       const num = parseFloat(cached);
-      if (!isNaN(num) && num > 3 && num < 10) return num;
+      if (!isNaN(num) && num > 3 && num < 10) {
+        return { rate: num, isFallback: false, date: cachedDate || "Hoje" };
+      }
     }
   } catch {}
-  return DEFAULT_USD_TO_BRL_RATE;
+  return { rate: DEFAULT_USD_TO_BRL_RATE, isFallback: true, date: DEFAULT_USD_FALLBACK_DATE };
+}
+
+export function getUsdToBrlRate(): number {
+  return getUsdRateInfo().rate;
 }
 
 // Sincroniza a cotação oficial do dólar comercial em tempo real
@@ -32,8 +42,12 @@ if (typeof window !== "undefined") {
     .then((r) => r.json())
     .then((data) => {
       const bid = parseFloat(data?.USDBRL?.bid);
+      const createDate = data?.USDBRL?.create_date
+        ? new Date(data.USDBRL.create_date).toLocaleDateString("pt-BR")
+        : new Date().toLocaleDateString("pt-BR");
       if (!isNaN(bid) && bid > 3 && bid < 10) {
         localStorage.setItem("crypto_radar_usd_brl_rate_v1", String(bid));
+        localStorage.setItem("crypto_radar_usd_brl_date_v1", createDate);
       }
     })
     .catch(() => {});

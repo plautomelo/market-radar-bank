@@ -65,7 +65,11 @@ function B3DividendosPage() {
   const getLiveQuotesFn = useServerFn(fetchB3LiveQuotes);
 
   const [assets, setAssets] = useState<B3Stock[]>([]);
-  const [selicRate, setSelicRate] = useState<number>(13.75);
+  const [selicInfo, setSelicInfo] = useState<{ rate: number; isFallback: boolean; date: string }>({
+    rate: 13.75,
+    isFallback: true,
+    date: "06/11/2026",
+  });
   const [tableFilter, setTableFilter] = useState("");
   const [selectedFilter, setSelectedFilter] = useState<"ALL" | "DIVIDENDOS" | "FIIS" | "BEST" | "GRAHAM">("ALL");
   const [selectedAsset, setSelectedAsset] = useState<B3Stock | null>(null);
@@ -75,7 +79,7 @@ function B3DividendosPage() {
   const [isValidatorModalOpen, setIsValidatorModalOpen] = useState(false);
   const [isAuditing, setIsAuditing] = useState(false);
   const [lastAuditTime, setLastAuditTime] = useState<string | null>(null);
-  const [auditedQuotes, setAuditedQuotes] = useState<Record<string, { price: number; change24h: number; updatedAt: string }>>(() => getStoredB3Quotes());
+  const [auditedQuotes, setAuditedQuotes] = useState<Record<string, { price: number; change24h: number; updatedAt: string; marketState?: "OPEN" | "CLOSED" }>>(() => getStoredB3Quotes());
 
   // MODAL DEDICADO DE BUSCA NO UNIVERSO B3 (PARA ADICIONAR ATIVOS QUE NÃO ESTÃO NA LISTA)
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
@@ -107,7 +111,7 @@ function B3DividendosPage() {
           .catch(() => {});
       }
     });
-    fetchOfficialSelicRate().then((rate) => setSelicRate(rate));
+    fetchOfficialSelicRate().then((info) => setSelicInfo(info));
   }, []);
 
   // Executa auditoria manual e recálculo de integridade
@@ -146,8 +150,8 @@ function B3DividendosPage() {
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      const rate = await fetchOfficialSelicRate();
-      setSelicRate(rate);
+      const sInfo = await fetchOfficialSelicRate();
+      setSelicInfo(sInfo);
       await syncCustomB3WithCloud();
       const current = getB3Assets();
       setAssets(current);
@@ -386,7 +390,7 @@ function B3DividendosPage() {
             <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-bold">BCB LIVE</span>
           </div>
           <div className="mt-1.5 text-xl font-bold font-mono text-foreground">
-            {selicRate.toFixed(2)}% <span className="text-xs font-normal text-muted-foreground">a.a.</span>
+            {selicInfo.rate.toFixed(2)}% <span className="text-xs font-normal text-muted-foreground">a.a.</span>
           </div>
           <div className="mt-1 text-[11px] text-muted-foreground">Taxa básica da economia brasileira</div>
         </div>
@@ -394,7 +398,7 @@ function B3DividendosPage() {
         <div className="rounded-xl border border-border/50 bg-card/60 p-3.5">
           <div className="text-[11px] font-mono text-muted-foreground">CDI ESTIMADO</div>
           <div className="mt-1.5 text-xl font-bold font-mono text-foreground">
-            {(selicRate - 0.10).toFixed(2)}% <span className="text-xs font-normal text-muted-foreground">a.a.</span>
+            {(selicInfo.rate - 0.10).toFixed(2)}% <span className="text-xs font-normal text-muted-foreground">a.a.</span>
           </div>
           <div className="mt-1 text-[11px] text-muted-foreground">Rendimento referência da Renda Fixa</div>
         </div>

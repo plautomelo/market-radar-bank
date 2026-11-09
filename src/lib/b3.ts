@@ -602,17 +602,24 @@ export function getB3Assets(): B3Stock[] {
   return combined;
 }
 
+export interface SelicRateInfo {
+  rate: number;
+  isFallback: boolean;
+  date: string;
+}
+
 // Busca Taxa Selic Oficial do Banco Central do Brasil em tempo real
-export async function fetchOfficialSelicRate(): Promise<number> {
+export async function fetchOfficialSelicRate(): Promise<SelicRateInfo> {
   try {
     const res = await fetch("https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json");
     if (res.ok) {
       const data = await res.json();
       const val = parseFloat(data[0]?.valor);
-      if (!isNaN(val) && val > 0) return val;
+      const d = data[0]?.data ? String(data[0].data) : new Date().toLocaleDateString("pt-BR");
+      if (!isNaN(val) && val > 0) return { rate: val, isFallback: false, date: d };
     }
   } catch {}
-  return 13.75; // Fallback oficial
+  return { rate: 13.75, isFallback: true, date: "06/11/2026" }; // Fallback oficial
 }
 
 // Aplica cotações em tempo real do pregão oficial sobre os ativos e recalcula múltiplos
