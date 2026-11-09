@@ -1,3 +1,4 @@
+import { InvestmentDisclaimerBanner } from "@/components/InvestmentDisclaimerBanner";
 import { normalizeBuyPriceUsd } from "@/lib/portfolio-math";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -504,6 +505,7 @@ function CarteiraTermometroPage() {
 
   return (
     <div className="space-y-6">
+      <InvestmentDisclaimerBanner />
       {/* HEADER INSTITUCIONAL COM OS DOIS BOTÕES DE COMPRA DEDICADOS */}
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/40 pb-5">
         <div>

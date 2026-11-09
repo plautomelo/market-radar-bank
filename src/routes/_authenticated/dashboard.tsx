@@ -1,3 +1,5 @@
+import { InvestmentDisclaimerBanner } from "@/components/InvestmentDisclaimerBanner";
+import { fetchSourcesFreshness, formatCollectionDate } from "@/lib/sources-freshness";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo, useEffect } from "react";
@@ -75,6 +77,10 @@ const PALETTE = [
 function Dashboard() {
   const [positions, setPositions] = useState<PortfolioPosition[]>([]);
   const [hideValues, setHideValues] = useState<boolean>(false);
+  const { data: sourcesFreshness } = useQuery({
+    queryKey: ["sources_freshness"],
+    queryFn: fetchSourcesFreshness,
+  });
   const userCur = useUserCurrency();
   const rate = getUsdToBrlRate();
 
@@ -258,6 +264,7 @@ function Dashboard() {
 
   return (
     <div className="space-y-6">
+      <InvestmentDisclaimerBanner />
       {/* HEADER EXECUTIVO ESTILO PRIVATE BANK */}
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-800 pb-5">
         <div>
@@ -427,6 +434,9 @@ function Dashboard() {
                 </span>
                 <span className="text-xs text-neutral-400 font-mono">
                   Score de Longevidade: <strong className="text-emerald-400">{topAlphaAsset.score.totalScore}/100</strong>
+                </span>
+                <span className="text-[10px] text-neutral-400 font-mono">
+                  DeFi: {formatCollectionDate(sourcesFreshness?.defiLlamaLastAt)} • GitHub: {formatCollectionDate(sourcesFreshness?.githubLastAt)}
                 </span>
               </div>
 

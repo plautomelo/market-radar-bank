@@ -1,3 +1,4 @@
+import { InvestmentDisclaimerBanner } from "@/components/InvestmentDisclaimerBanner";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -334,6 +335,7 @@ function B3DividendosPage() {
 
   return (
     <div className="space-y-6">
+      <InvestmentDisclaimerBanner />
       {/* CABEÇALHO EXECUTIVO INSTITUCIONAL COM BOTÃO DEDICADO DE BUSCA */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between border-b border-border/40 pb-5">
         <div>

@@ -1,3 +1,5 @@
+import { InvestmentDisclaimerBanner } from "@/components/InvestmentDisclaimerBanner";
+import { fetchSourcesFreshness, formatCollectionDate } from "@/lib/sources-freshness";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
@@ -73,6 +75,10 @@ function RadarRecomendacoesPage() {
   const [buyAmount, setBuyAmount] = useState<string>("");
   const [buyPrice, setBuyPrice] = useState<string>("");
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
+  const { data: sourcesFreshness } = useQuery({
+    queryKey: ["sources_freshness"],
+    queryFn: fetchSourcesFreshness,
+  });
 
   const { data: rawData, isLoading } = useQuery({
     queryKey: ["radar_assets_page_v4"],
@@ -362,6 +368,7 @@ function RadarRecomendacoesPage() {
 
   return (
     <div className="space-y-6">
+      <InvestmentDisclaimerBanner />
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
@@ -838,6 +845,9 @@ function RadarRecomendacoesPage() {
                   <div className="text-[10px] text-neutral-400 uppercase tracking-wider">Score Geral</div>
                   <div className="text-2xl font-black text-emerald-400">
                     {selectedAsset.score.totalScore}<span className="text-xs text-neutral-500">/100</span>
+                  </div>
+                  <div className="text-[9px] text-neutral-400 font-mono mt-0.5">
+                    DeFi: {formatCollectionDate(sourcesFreshness?.defiLlamaLastAt)} • GitHub: {formatCollectionDate(sourcesFreshness?.githubLastAt)}
                   </div>
                 </div>
                 <div
