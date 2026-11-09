@@ -410,7 +410,7 @@ function Dashboard() {
             <p className="text-[11px] text-neutral-400 mt-1 leading-snug">
               {hasPortfolio
                 ? "Mantenha disciplina no DCA dos ativos com score acima de 75 pontos."
-                : "Selecione ativos com sinal 'FORTE COMPRA' no radar para iniciar."}
+                : "Selecione ativos com sinal 'Qualidade muito alta' no radar para iniciar."}
             </p>
           </div>
         </div>
@@ -423,10 +423,10 @@ function Dashboard() {
             <div className="space-y-3 max-w-2xl">
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-0.5 text-xs font-black uppercase tracking-wider text-emerald-300 border border-emerald-500/30">
-                  <Flame className="h-3.5 w-3.5 text-emerald-400" /> Oportunidade Alpha em Foco
+                  <Flame className="h-3.5 w-3.5 text-emerald-400" /> Qualidade muito alta
                 </span>
                 <span className="text-xs text-neutral-400 font-mono">
-                  Score Institucional: <strong className="text-emerald-400">{topAlphaAsset.score.totalScore}/100</strong>
+                  Score de Longevidade: <strong className="text-emerald-400">{topAlphaAsset.score.totalScore}/100</strong>
                 </span>
               </div>
 
@@ -441,7 +441,7 @@ function Dashboard() {
                   </span>
                 </h2>
                 <p className="text-xs text-neutral-300 mt-1 leading-relaxed">
-                  Este ativo lidera o ranking quantitativo com os melhores fundamentos de rede, liquidez e resiliência de mercado. Classificado como <strong className="text-emerald-400 font-semibold">{topAlphaAsset.score.signal}</strong> pelo algoritmo de inteligência.
+                  Este ativo lidera o ranking quantitativo com os melhores fundamentos de rede, liquidez e resiliência de mercado. Classificado como <strong className="text-emerald-400 font-semibold">{topAlphaAsset.score.signal === "FORTE COMPRA" ? "Qualidade muito alta" : topAlphaAsset.score.signal === "COMPRA MODERADA" ? "Qualidade alta" : topAlphaAsset.score.signal === "NEUTRO" ? "Qualidade moderada" : "Alto risco"}</strong> pelo score de longevidade.
                 </p>
               </div>
 
@@ -672,7 +672,13 @@ function Dashboard() {
                         : "bg-blue-500/20 text-blue-300 border-blue-500/30"
                     }`}
                   >
-                    {asset.score.signal}
+                    {asset.score.signal === "FORTE COMPRA"
+                      ? "Qualidade muito alta"
+                      : asset.score.signal === "COMPRA MODERADA"
+                      ? "Qualidade alta"
+                      : asset.score.signal === "NEUTRO"
+                      ? "Qualidade moderada"
+                      : "Alto risco"}
                   </span>
                 </div>
               </div>

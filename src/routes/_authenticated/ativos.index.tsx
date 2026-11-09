@@ -559,7 +559,7 @@ function RadarRecomendacoesPage() {
           }`}
         >
           <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-            🟢 Forte Compra
+            🟢 Qualidade muito alta
           </span>
           <div className="mt-2 text-2xl font-bold text-white">{strongBuyCount}</div>
           <p className="text-xs text-neutral-500 mt-1">Score ≥ 78 pts</p>
@@ -574,7 +574,7 @@ function RadarRecomendacoesPage() {
           }`}
         >
           <span className="text-[10px] font-bold uppercase tracking-wider text-blue-400">
-            🔵 Compra Moderada
+            🔵 Qualidade alta
           </span>
           <div className="mt-2 text-2xl font-bold text-white">{buyCount}</div>
           <p className="text-xs text-neutral-500 mt-1">Score 60 a 77 pts</p>
@@ -589,7 +589,7 @@ function RadarRecomendacoesPage() {
           }`}
         >
           <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-            🟡 Neutro / Manter
+            🟡 Qualidade moderada
           </span>
           <div className="mt-2 text-2xl font-bold text-white">{neutralCount}</div>
           <p className="text-xs text-neutral-500 mt-1">Score 42 a 59 pts</p>
@@ -644,9 +644,9 @@ function RadarRecomendacoesPage() {
             className="rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
           >
             <option value="all">Todos os Sinais ({scoredAssets.length})</option>
-            <option value="FORTE COMPRA">🟢 Forte Compra ({strongBuyCount})</option>
-            <option value="COMPRA MODERADA">🔵 Compra Moderada ({buyCount})</option>
-            <option value="NEUTRO">🟡 Neutro ({neutralCount})</option>
+            <option value="FORTE COMPRA">🟢 Qualidade muito alta ({strongBuyCount})</option>
+            <option value="COMPRA MODERADA">🔵 Qualidade alta ({buyCount})</option>
+            <option value="NEUTRO">🟡 Qualidade moderada ({neutralCount})</option>
             <option value="ALTO RISCO">🔴 Alto Risco ({riskCount})</option>
           </select>
         </div>
@@ -746,7 +746,7 @@ function RadarRecomendacoesPage() {
                               : "bg-red-500/20 text-red-400 border border-red-500/30"
                           }`}
                         >
-                          {s.signal}
+                          {s.signal === "FORTE COMPRA" ? "Qualidade muito alta" : s.signal === "COMPRA MODERADA" ? "Qualidade alta" : s.signal === "NEUTRO" ? "Qualidade moderada" : "Alto risco"}
                         </span>
                       </td>
 
@@ -851,7 +851,7 @@ function RadarRecomendacoesPage() {
                       : "bg-red-500/20 text-red-400 border border-red-500/30"
                   }`}
                 >
-                  {selectedAsset.score.signal}
+                  {selectedAsset.score.signal === "FORTE COMPRA" ? "Qualidade muito alta" : selectedAsset.score.signal === "COMPRA MODERADA" ? "Qualidade alta" : selectedAsset.score.signal === "NEUTRO" ? "Qualidade moderada" : "Alto risco"}
                 </div>
               </div>
             </div>

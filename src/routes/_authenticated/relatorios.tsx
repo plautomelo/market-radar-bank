@@ -399,19 +399,12 @@ function CarteiraTermometroPage() {
               badgeClass: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
               tip: "Ativo de nota máxima com desconto no mercado. Excelente momento para acumulação.",
             };
-          } else if (pnlPct >= 50) {
-            thermometer = {
-              signal: "LUCRO FORTE",
-              action: "🟡 REALIZAR PARCIAL",
-              badgeClass: "bg-blue-500/20 text-blue-300 border-blue-500/30",
-              tip: "Forte valorização acumulada. Considere realizar uma fatia de lucro.",
-            };
           } else {
             thermometer = {
               signal: "FUNDAMENTO SÓLIDO",
               action: "🟢 MANTER & ACUMULAR",
               badgeClass: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
-              tip: "Ativo consagrado e no radar de acumulação permanente.",
+              tip: "Ativo de alta qualidade e no radar de acumulação e manutenção permanente.",
             };
           }
         } else if (score.totalScore >= 50) {
