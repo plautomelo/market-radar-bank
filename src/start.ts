@@ -23,6 +23,11 @@ const errorMiddleware = createMiddleware().server(async ({ next }) => {
 // from cross-site requests.
 const csrfMiddleware = createCsrfMiddleware({
   filter: (ctx) => ctx.handlerType === "serverFn",
+  failureResponse: () =>
+    new Response(JSON.stringify({ error: "Forbidden (CSRF check failed)" }), {
+      status: 403,
+      headers: { "content-type": "application/json" },
+    }),
 });
 
 export const startInstance = createStart(() => ({
