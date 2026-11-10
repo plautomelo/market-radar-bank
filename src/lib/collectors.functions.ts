@@ -38,14 +38,13 @@ function cgConfig() {
   };
 }
 
-async function cgFetch(path: string, attempts = 4): Promise<any> {
-  const { base, headers, key } = cgConfig();
-  const sep = path.includes("?") ? "&" : "?";
-  const fullUrl = key ? `${base}${path}${sep}x_cg_demo_api_key=${encodeURIComponent(key)}` : `${base}${path}`;
+async function cgFetch(path: string, attempts = 1): Promise<any> {
+  const { base, headers } = cgConfig();
+  const fullUrl = `${base}${path}`;
   let lastErr = "erro desconhecido";
   for (let i = 0; i < attempts; i++) {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 20000);
+    const t = setTimeout(() => ctrl.abort(), 8000);
     try {
       const res = await fetch(fullUrl, { headers, signal: ctrl.signal });
       if (res.ok) return await res.json();
@@ -86,7 +85,7 @@ export async function collectCoinGecko(db: any, runId: string, data: { limit: nu
       let nets = existingNets ?? [];
       if (nets.length < 5) {
         try {
-          const platforms: any[] = await cgFetch("/asset_platforms", 2);
+          const platforms: any[] = await cgFetch("/asset_platforms", 1);
           const netRows = platforms
             .filter((p) => p?.id && p?.name)
             .map((p) => {
@@ -121,14 +120,13 @@ export async function collectCoinGecko(db: any, runId: string, data: { limit: nu
       // 2) Mercado (Top 100)
       const markets: any[] = await cgFetch(
         `/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=${data.limit}&page=1&price_change_percentage=24h,7d,30d`,
-        4
+        1
       );
 
       // 3) Plataformas (opcional para associar contratos sem risco de quebrar a importação)
       let platformsById = new Map<string, Record<string, string>>();
       try {
-        await new Promise((r) => setTimeout(r, 2000));
-        const list: any[] = await cgFetch("/coins/list?include_platform=true", 2);
+        const list: any[] = await cgFetch("/coins/list?include_platform=true", 1);
         platformsById = new Map((list ?? []).map((c: any) => [c.id, c.platforms ?? {}]));
       } catch (listErr) {
         console.warn("Aviso: lista de plataformas omitida:", (listErr as Error).message);
@@ -141,6 +139,7 @@ export async function collectCoinGecko(db: any, runId: string, data: { limit: nu
         .eq("provider", "coingecko");
       const mapped = new Map<string, string>((existingMaps ?? []).map((m: any) => [m.provider_asset_id, m.asset_id]));
       const issues: any[] = [];
+      const observations: any[] = [];
 
       for (const m of markets) {
         try {
@@ -243,15 +242,20 @@ export async function collectCoinGecko(db: any, runId: string, data: { limit: nu
               description: `${m.name}: preço ausente na fonte.`,
             });
           }
-          await db
-            .from("market_observations")
-            .upsert(obs, { onConflict: "asset_id,source_provider,observed_at,granularity", ignoreDuplicates: true });
+          observations.push(obs);
         } catch (e) {
           stats.errors++;
           if (errors.length < 5) errors.push(`${m?.id}: ${(e as Error).message}`);
         }
       }
-      if (issues.length) await db.from("data_quality_issues").insert(issues);
+      if (observations.length) {
+        const { error } = await db.from("market_observations").upsert(observations, { onConflict: "asset_id,source_provider,observed_at,granularity", ignoreDuplicates: true });
+        if (error) throw new Error(error.message);
+      }
+      if (issues.length) {
+        const { error } = await db.from("data_quality_issues").insert(issues);
+        if (error) throw new Error(error.message);
+      }
 
       const status = stats.errors ? "partial" : "success";
       const now = new Date().toISOString();
@@ -272,7 +276,7 @@ export async function collectCoinGecko(db: any, runId: string, data: { limit: nu
       }
       await db
         .from("data_sources")
-        .update({ connection_status: "connected", last_checked_at: now, last_success_at: now, last_error_safe: null })
+        .update({ connection_status: stats.errors ? "degraded" : "connected", last_checked_at: now, ...(stats.errors ? { last_error_safe: errors.join(" | ") } : { last_success_at: now, last_error_safe: null }) })
         .eq("provider", "coingecko");
       return { status, ...stats };
     } catch (e) {
@@ -295,7 +299,7 @@ export async function collectCoinGecko(db: any, runId: string, data: { limit: nu
 
 async function dlFetch(path: string): Promise<any> {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 25000);
+  const t = setTimeout(() => ctrl.abort(), 10000);
   try {
     const res = await fetch(`https://api.llama.fi${path}`, {
       headers: {
@@ -347,69 +351,35 @@ export async function collectDefiLlama(db: any, runId: string, data: { limit: nu
 
       const now = new Date().toISOString();
 
+      const rows = sorted.map((p) => ({
+        name: String(p.name), slug: String(p.slug || p.name).toLowerCase().replace(/[^a-z0-9-]+/g, "-"),
+        category: p.category ? String(p.category) : "DeFi",
+        blockchain: p.chain || (Array.isArray(p.chains) ? p.chains[0] : null) || "Multi-Chain",
+        website: p.url ? String(p.url) : null,
+        description: p.description ? String(p.description).slice(0, 3000) : null,
+        provider_protocol_id: String(p.id), source_provider: "defillama",
+      }));
+      const { data: saved, error: saveError } = await db.from("protocols").upsert(rows, { onConflict: "source_provider,provider_protocol_id" }).select("id,provider_protocol_id");
+      if (saveError) throw new Error(saveError.message);
+      const byId = new Map((saved ?? []).map((p: any) => [p.provider_protocol_id, p.id]));
+      const snapshots: any[] = [];
+      const links: any[] = [];
       for (const p of sorted) {
-        try {
-          const providerId = String(p.id);
-          const slug = String(p.slug || p.name).toLowerCase().replace(/[^a-z0-9-]+/g, "-");
-          const chain = p.chain || (Array.isArray(p.chains) ? p.chains[0] : null) || "Multi-Chain";
-
-          const protoRow = {
-            name: String(p.name),
-            slug,
-            category: p.category ? String(p.category) : "DeFi",
-            blockchain: chain,
-            website: p.url ? String(p.url) : null,
-            description: p.description ? String(p.description).slice(0, 3000) : null,
-            provider_protocol_id: providerId,
-            source_provider: "defillama",
-          };
-
-          const isExisting = protocolMap.has(providerId);
-
-          const { data: upProto, error: upErr } = await db
-            .from("protocols")
-            .upsert(protoRow, { onConflict: "source_provider,provider_protocol_id" })
-            .select("id")
-            .single();
-
-          if (upErr || !upProto) throw new Error(upErr?.message || "falha ao salvar protocolo");
-
-          const protocolId = upProto.id;
-          protocolMap.set(providerId, protocolId);
-          isExisting ? stats.updated++ : stats.inserted++;
-
-          const snap = {
-            protocol_id: protocolId,
-            source_provider: "defillama",
-            tvl_usd: p.tvl != null && p.tvl >= 0 ? p.tvl : null,
-            fees_usd: null,
-            revenue_usd: null,
-            observed_at: now,
-            payload_hash: await dlSha256({ id: p.id, tvl: p.tvl }),
-          };
-
-          await db
-            .from("protocol_snapshots")
-            .upsert(snap, { onConflict: "protocol_id,source_provider,observed_at", ignoreDuplicates: true });
-
-          const geckoId = p.gecko_id ? String(p.gecko_id).toLowerCase() : null;
-          if (geckoId && assetByGeckoId.has(geckoId)) {
-            const assetId = assetByGeckoId.get(geckoId);
-            const { error: linkErr } = await db.from("protocol_asset_links").upsert(
-              {
-                protocol_id: protocolId,
-                asset_id: assetId,
-                relationship_type: "governance_token",
-                source_provider: "defillama",
-              },
-              { onConflict: "protocol_id,asset_id,relationship_type", ignoreDuplicates: true }
-            );
-            if (!linkErr) stats.linked++;
-          }
-        } catch (itemErr) {
-          stats.errors++;
-          if (errors.length < 5) errors.push(`${p?.name}: ${(itemErr as Error).message}`);
-        }
+        const protocolId = byId.get(String(p.id));
+        if (!protocolId) throw new Error("Protocolo não persistido");
+        protocolMap.has(String(p.id)) ? stats.updated++ : stats.inserted++;
+        snapshots.push({ protocol_id: protocolId, source_provider: "defillama", tvl_usd: p.tvl, fees_usd: null, revenue_usd: null, observed_at: now, payload_hash: await dlSha256({ id: p.id, tvl: p.tvl }) });
+        const assetId = assetByGeckoId.get(String(p.gecko_id || "").toLowerCase());
+        if (assetId) links.push({ protocol_id: protocolId, asset_id: assetId, relationship_type: "governance_token", source_provider: "defillama" });
+      }
+      if (snapshots.length) {
+        const { error } = await db.from("protocol_snapshots").upsert(snapshots, { onConflict: "protocol_id,source_provider,observed_at", ignoreDuplicates: true });
+        if (error) throw new Error(error.message);
+      }
+      if (links.length) {
+        const { error } = await db.from("protocol_asset_links").upsert(links, { onConflict: "protocol_id,asset_id,relationship_type", ignoreDuplicates: true });
+        if (error) throw new Error(error.message);
+        stats.linked = links.length;
       }
 
       const status = stats.errors ? "partial" : "success";
@@ -431,7 +401,7 @@ export async function collectDefiLlama(db: any, runId: string, data: { limit: nu
 
       await db
         .from("data_sources")
-        .update({ connection_status: "connected", last_checked_at: now, last_success_at: now, last_error_safe: null })
+        .update({ connection_status: stats.errors ? "degraded" : "connected", last_checked_at: now, ...(stats.errors ? { last_error_safe: errors.join(" | ") } : { last_success_at: now, last_error_safe: null }) })
         .eq("provider", "defillama");
 
       return { status, ...stats };
@@ -468,7 +438,7 @@ function ghHeaders() {
 async function ghFetch(url: string): Promise<any> {
   const { headers } = ghHeaders();
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 20000);
+  const t = setTimeout(() => ctrl.abort(), 8000);
   try {
     const res = await fetch(url, { headers, signal: ctrl.signal });
     if (!res.ok) {
@@ -546,19 +516,19 @@ export async function collectGitHub(db: any, runId: string, data: { limit: numbe
 
       const now = new Date().toISOString();
 
-      for (const target of targetsToSync) {
+      for (let offset = 0; offset < targetsToSync.length; offset += 4) {
+        await Promise.all(targetsToSync.slice(offset, offset + 4).map(async (target) => {
         try {
           const match = target.repoUrl.match(/github\.com\/([^/]+)\/([^/?#]+)/);
           if (!match) {
             stats.skipped++;
-            continue;
+            return;
           }
 
           const owner = match[1];
           const repo = (match[2] ?? "").replace(/\.git$/, "");
-          const apiUrl = `https://api.github.com/repos/${owner}/${repo}`;
+          const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner ?? "")}/${encodeURIComponent(repo)}`;
 
-          await new Promise((r) => setTimeout(r, 600));
           const repoData = await ghFetch(apiUrl);
 
           const { data: existingRepo } = await db
@@ -587,7 +557,7 @@ export async function collectGitHub(db: any, runId: string, data: { limit: numbe
 
           existingRepo ? stats.updated++ : stats.inserted++;
 
-          await db.from("development_snapshots").insert({
+          const { error: snapshotError } = await db.from("development_snapshots").insert({
             repository_id: upRepo.id,
             stars: typeof repoData.stargazers_count === "number" ? repoData.stargazers_count : null,
             forks: typeof repoData.forks_count === "number" ? repoData.forks_count : null,
@@ -597,10 +567,12 @@ export async function collectGitHub(db: any, runId: string, data: { limit: numbe
             collected_at: now,
             source_provider: "github",
           });
+          if (snapshotError) throw new Error(snapshotError.message);
         } catch (itemErr) {
           stats.errors++;
           if (errors.length < 5) errors.push(`${target.repoUrl}: ${(itemErr as Error).message}`);
         }
+        }));
       }
 
       const status = stats.errors ? "partial" : "success";
@@ -622,7 +594,7 @@ export async function collectGitHub(db: any, runId: string, data: { limit: numbe
 
       await db
         .from("data_sources")
-        .update({ connection_status: "connected", last_checked_at: now, last_success_at: now, last_error_safe: null })
+        .update({ connection_status: stats.errors ? "degraded" : "connected", last_checked_at: now, ...(stats.errors ? { last_error_safe: errors.join(" | ") } : { last_success_at: now, last_error_safe: null }) })
         .eq("provider", "github");
 
       return { status, ...stats };
