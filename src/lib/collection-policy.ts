@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 export const collectionRequest = z.object({
   provider: z.enum(["coingecko", "defillama", "github"]),

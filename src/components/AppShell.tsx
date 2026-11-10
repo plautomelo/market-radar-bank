@@ -9,14 +9,17 @@ import { useIsAdmin, useUserCurrency, setUserCurrency, syncPortfolioWithCloud } 
 import { cn } from "@/lib/utils";
 import logo from "@/assets/logo_longevitys.jpg.asset.json";
 
-const live = [
+const publicNav = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/ativos", label: "Radar & Recomendações", icon: Radar },
   { to: "/b3", label: "Mercado B3 & Dividendos", icon: Landmark },
   { to: "/relatorios", label: "Minha Carteira", icon: FileText },
+  { to: "/configuracoes", label: "Configurações", icon: Settings },
+] as const;
+
+const adminNav = [
   { to: "/fontes", label: "Conexões & Fontes", icon: Plug },
   { to: "/qualidade", label: "Qualidade dos Dados", icon: ShieldCheck },
-  { to: "/configuracoes", label: "Configurações", icon: Settings },
 ] as const;
 
 const soon: readonly { label: string; icon: any }[] = [];
@@ -51,7 +54,7 @@ export function AppShell() {
           <img src={logo.url} alt="Longevitys" className="mx-auto h-28 w-full object-cover object-center" />
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
-          {live.map((i) => (
+          {publicNav.map((i) => (
             <Link
               key={i.to}
               to={i.to}
@@ -62,12 +65,36 @@ export function AppShell() {
               <i.icon className="h-4 w-4" /> {i.label}
             </Link>
           ))}
-          <div className="px-3 pb-1 pt-5 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Próximas etapas</div>
-          {soon.map((i) => (
-            <div key={i.label} className="flex cursor-not-allowed items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground/60">
-              <i.icon className="h-4 w-4" /> {i.label}
-            </div>
-          ))}
+
+          {me.data?.role === "admin" && (
+            <>
+              <div className="px-3 pb-1 pt-5 font-mono text-[10px] uppercase tracking-widest text-muted-foreground/70">
+                Administração
+              </div>
+              {adminNav.map((i) => (
+                <Link
+                  key={i.to}
+                  to={i.to}
+                  onClick={() => setOpen(false)}
+                  className="flex items-center gap-3 rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-sidebar-accent"
+                  activeProps={{ className: "bg-sidebar-accent text-primary font-semibold" }}
+                >
+                  <i.icon className="h-3.5 w-3.5" /> {i.label}
+                </Link>
+              ))}
+            </>
+          )}
+
+          {soon.length > 0 && (
+            <>
+              <div className="px-3 pb-1 pt-5 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Próximas etapas</div>
+              {soon.map((i) => (
+                <div key={i.label} className="flex cursor-not-allowed items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground/60">
+                  <i.icon className="h-4 w-4" /> {i.label}
+                </div>
+              ))}
+            </>
+          )}
         </nav>
         <div className="border-t border-sidebar-border p-4 text-xs space-y-2">
           <div className="flex items-center justify-between">
