@@ -273,6 +273,8 @@ function RadarRecomendacoesPage() {
           symbol: asset.symbol,
           amount: parseFloat(coins.toFixed(6)),
           buyPriceUsd: price,
+          buyCurrency: "USD",
+          marketCategory: "CRIPTO",
           boughtAt: new Date().toISOString(),
         });
       });

@@ -97,9 +97,22 @@ export const syncGitHubDevelopment = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
+
+    // --- Lock: impede execução simultânea ---
+    const existing = await db
+      .from("collection_runs")
+      .select("id")
+      .eq("source_provider", "github")
+      .eq("execution_status", "running")
+      .order("started_at", { ascending: false })
+      .limit(1);
+    if (existing?.data?.length) {
+      return { status: "skipped", reason: "already_running" };
+    }
+
     const { data: run } = await db
       .from("collection_runs")
-      .insert({ source_provider: "github", data_domain: "development" })
+      .insert({ source_provider: "github", data_domain: "development", execution_status: "running" })
       .select("id")
       .maybeSingle();
     const runId = run?.id ?? null;

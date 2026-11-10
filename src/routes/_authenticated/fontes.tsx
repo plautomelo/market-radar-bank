@@ -10,6 +10,7 @@ import { fmtDate, useIsAdmin } from "@/lib/data";
 import { syncCoinGecko, testCoinGecko } from "@/lib/coingecko.functions";
 import { syncDefiLlama, testDefiLlama } from "@/lib/defillama.functions";
 import { syncGitHubDevelopment, testGitHub } from "@/lib/github.functions";
+import { testBrapiConnection } from "@/lib/brapi.functions";
 
 export const Route = createFileRoute("/_authenticated/fontes")({
   head: () => ({ meta: [{ title: "Fontes de Dados — Longevitys" }] }),
@@ -36,6 +37,7 @@ function Fontes() {
   const syncDl = useServerFn(syncDefiLlama);
   const testGh = useServerFn(testGitHub);
   const syncGh = useServerFn(syncGitHubDevelopment);
+  const testBp = useServerFn(testBrapiConnection);
   const [busy, setBusy] = useState<string | null>(null);
 
   const q = useQuery({
@@ -112,6 +114,22 @@ function Fontes() {
     }
   }
 
+  async function runBrapi(kind: "test") {
+    setBusy("bp-test");
+    try {
+      const r = await testBp();
+      if (r.ok) {
+        toast.success(`BRAPI oficial respondeu com sucesso! Cotação de teste (${r.ticker}): R$ ${Number(r.price).toFixed(2)}.`);
+      } else {
+        toast.error(`Falha na BRAPI: ${r.error}`);
+      }
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <>
       <PageHeader title="Fontes de Dados" subtitle="Coleta manual sob demanda. Nenhuma tarefa automática está ativa." />
@@ -173,6 +191,30 @@ function Fontes() {
             </div>
           );
         })}
+
+        {/* Card Dedicado da BRAPI (Bolsa B3) */}
+        <div className="rounded-lg border bg-card p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="font-semibold">BRAPI (Bolsa B3)</div>
+              <div className="font-mono text-xs text-muted-foreground">b3_market</div>
+            </div>
+            <span className="font-mono text-xs text-success">connected</span>
+          </div>
+          <dl className="mt-3 grid grid-cols-2 gap-1 text-xs">
+            <dt className="text-muted-foreground">Ativos Cobertos</dt><dd>+1.300 Ações e FIIs</dd>
+            <dt className="text-muted-foreground">Token Oficial</dt><dd className="font-mono text-emerald-400">Ativo</dd>
+            <dt className="text-muted-foreground">Dados Entregues</dt><dd>Preço, P/L, LPA e Catálogo</dd>
+            <dt className="text-muted-foreground">Atualização</dt><dd>Tempo Real (B3)</dd>
+          </dl>
+          <p className="mt-2 text-xs text-muted-foreground">Conexão oficial da B3 para cotações e indicadores fundamentalistas instantâneos.</p>
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" variant="outline" disabled={!isAdmin || !!busy} onClick={() => runBrapi("test")}>
+              {busy === "bp-test" ? "Testando..." : "Testar Conexão BRAPI"}
+            </Button>
+          </div>
+          {!isAdmin && <p className="mt-2 text-xs text-muted-foreground">Somente administradores podem testar.</p>}
+        </div>
       </div>
       <h2 className="mb-3 mt-8 text-lg font-semibold">Registros de coleta</h2>
       <div className="overflow-x-auto rounded-lg border bg-card">
