@@ -14,3 +14,9 @@
 - Asset identity comes from `src/lib/identity.ts` canonical keys (network + normalized contract, or network + native code), never symbol alone.
 - External API calls live only in `*.functions.ts` server functions; each run is logged in `collection_runs`.
 - Every new signup becomes a viewer (DB trigger); admin is granted only by a manual backend change, so a public signup can never claim admin.
+
+## Collection automation
+- Manual admin calls and authenticated managed cron callbacks share a service-role-only atomic lease RPC; this prevents concurrent writes per provider.
+- Internal collectors remain in a server-only `*.functions.ts` module, dynamically loaded through the authorized runner; never expose collectors as public server functions.
+- Managed callback scheduling uses structured schedule tools, while a read-only application table mirrors safe schedule metadata for Fontes; never store cron credentials there.
+- Batch collection writes and cap outbound concurrency at four to leave room for database operations within the runtime budget.

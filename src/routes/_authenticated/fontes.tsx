@@ -10,9 +10,17 @@ import { fmtDate, useIsAdmin } from "@/lib/data";
 import { syncCoinGecko, testCoinGecko } from "@/lib/coingecko.functions";
 import { syncDefiLlama, testDefiLlama } from "@/lib/defillama.functions";
 import { syncGitHubDevelopment, testGitHub } from "@/lib/github.functions";
+import { COLLECTION_SCHEDULES, collectionRequest, nextCollectionAt } from "@/lib/collection-policy";
 
 export const Route = createFileRoute("/_authenticated/fontes")({
-  head: () => ({ meta: [{ title: "Fontes de Dados — Longevitys" }] }),
+  head: () => ({ meta: [
+    { title: "Fontes de Dados e Coletas Automáticas — Longevitys" },
+    { name: "description", content: "Acompanhe as coletas CoinGecko, DefiLlama e GitHub, seus horários e resultados no Longevitys." },
+    { property: "og:title", content: "Fontes de Dados — Longevitys" },
+    { property: "og:description", content: "Histórico e agendamento das fontes de pesquisa do Longevitys." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: Fontes,
 });
 
@@ -40,13 +48,16 @@ function Fontes() {
 
   const q = useQuery({
     queryKey: ["sources"],
+    refetchInterval: 30000,
     queryFn: async () => {
+      const { data: automation, error: automationError } = await supabase.from("collection_automation").select("*");
+      if (automationError) throw automationError;
       const { data: sources } = await supabase.from("data_sources").select("*").order("provider");
       const { data: runs } = await supabase.from("collection_runs").select("*").order("started_at", { ascending: false }).limit(15);
       const { count: obs } = await supabase.from("market_observations").select("*", { count: "exact", head: true }).eq("source_provider", "coingecko");
       const { count: protos } = await supabase.from("protocols").select("*", { count: "exact", head: true });
       const { count: repos } = await supabase.from("development_repositories").select("*", { count: "exact", head: true });
-      return { sources: sources ?? [], runs: runs ?? [], obs: obs ?? 0, protos: protos ?? 0, repos: repos ?? 0 };
+      return { sources: sources ?? [], runs: runs ?? [], automation: automation ?? [], obs: obs ?? 0, protos: protos ?? 0, repos: repos ?? 0 };
     },
   });
 
@@ -114,13 +125,17 @@ function Fontes() {
 
   return (
     <>
-      <PageHeader title="Fontes de Dados" subtitle="Coleta manual sob demanda. Nenhuma tarefa automática está ativa." />
+      <PageHeader title="Fontes de Dados" subtitle="Coletas automáticas e histórico de atualização." />
+      {q.isError && <p role="alert" className="mb-3 text-sm text-destructive">Não foi possível consultar os agendamentos.</p>}
       <div className="grid gap-3 md:grid-cols-2">
         {q.data?.sources.map((s) => {
           const info = INFO[s.provider];
           const isCg = s.provider === "coingecko";
           const isDl = s.provider === "defillama";
           const isGh = s.provider === "github";
+          const automation = q.data?.automation.find((a) => a.provider === s.provider);
+          const provider = collectionRequest.safeParse({ provider: s.provider });
+          const lastRun = q.data?.runs.find((r) => r.source_provider === s.provider);
           return (
             <div key={s.id} className="rounded-lg border bg-card p-4">
               <div className="flex items-start justify-between gap-2">
@@ -133,6 +148,12 @@ function Fontes() {
               <dl className="mt-3 grid grid-cols-2 gap-1 text-xs">
                 <dt className="text-muted-foreground">Última tentativa</dt><dd>{fmtDate(s.last_checked_at)}</dd>
                 <dt className="text-muted-foreground">Último sucesso</dt><dd>{fmtDate(s.last_success_at)}</dd>
+                {provider.success && (<>
+                  <dt className="text-muted-foreground">Automação</dt><dd className={automation?.enabled ? "text-success" : "text-muted-foreground"}>{automation?.enabled ? "Ativa" : "Inativa"}</dd>
+                  <dt className="text-muted-foreground">Frequência</dt><dd>{COLLECTION_SCHEDULES[provider.data.provider].label}</dd>
+                  <dt className="text-muted-foreground">Última execução</dt><dd>{fmtDate(lastRun?.started_at)}{lastRun ? ` · ${lastRun.execution_status}` : ""}</dd>
+                  <dt className="text-muted-foreground">Próxima prevista</dt><dd>{automation?.enabled ? fmtDate(nextCollectionAt(provider.data.provider)) : "—"}</dd>
+                </>)}
                 {isCg && s.data_domain === "market" && (<><dt className="text-muted-foreground">Observações</dt><dd>{q.data?.obs}</dd></>)}
                 {isDl && s.data_domain === "defi" && (<><dt className="text-muted-foreground">Protocolos no banco</dt><dd>{q.data?.protos}</dd></>)}
                 {isGh && s.data_domain === "development" && (<><dt className="text-muted-foreground">Repositórios no banco</dt><dd>{q.data?.repos}</dd></>)}
