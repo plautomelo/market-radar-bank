@@ -162,6 +162,56 @@ export type Database = {
           },
         ]
       }
+      collection_automation: {
+        Row: {
+          enabled: boolean
+          job_id: number | null
+          last_triggered_at: string | null
+          provider: string
+          schedule: string
+        }
+        Insert: {
+          enabled?: boolean
+          job_id?: number | null
+          last_triggered_at?: string | null
+          provider: string
+          schedule: string
+        }
+        Update: {
+          enabled?: boolean
+          job_id?: number | null
+          last_triggered_at?: string | null
+          provider?: string
+          schedule?: string
+        }
+        Relationships: []
+      }
+      collection_leases: {
+        Row: {
+          expires_at: string
+          provider: string
+          run_id: string
+        }
+        Insert: {
+          expires_at: string
+          provider: string
+          run_id: string
+        }
+        Update: {
+          expires_at?: string
+          provider?: string
+          run_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "collection_leases_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "collection_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       collection_runs: {
         Row: {
           data_domain: string
@@ -833,6 +883,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      begin_collection: {
+        Args: { p_domain: string; p_provider: string }
+        Returns: string
+      }
+      end_collection: {
+        Args: { p_provider: string; p_run: string }
+        Returns: undefined
+      }
       has_role: { Args: { _role: string; _user_id: string }; Returns: boolean }
     }
     Enums: {
