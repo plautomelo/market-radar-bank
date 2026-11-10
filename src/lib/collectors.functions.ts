@@ -485,7 +485,7 @@ export async function collectGitHub(db: any, runId: string, data: { limit: numbe
 
     try {
       const { data: assets } = await db.from("assets").select("id, symbol, name");
-      const assetMap = new Map((assets ?? []).map((a: any) => [String(a.symbol).toUpperCase(), a]));
+      const assetMap = new Map<string, { id: string; name: string }>((assets ?? []).map((a: any) => [String(a.symbol).toUpperCase(), a]));
 
       const { data: profiles } = await db
         .from("project_profiles")
@@ -507,6 +507,7 @@ export async function collectGitHub(db: any, runId: string, data: { limit: numbe
         if (!seenUrls.has(url) && assetMap.has(sym)) {
           seenUrls.add(url);
           const a = assetMap.get(sym);
+          if (!a) continue;
           repoTargets.push({ assetId: a.id, repoUrl: url, assetName: a.name });
         }
       }
