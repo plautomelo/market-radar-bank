@@ -1,7 +1,6 @@
 import { InvestmentDisclaimerBanner } from "@/components/InvestmentDisclaimerBanner";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useMemo, useEffect, useRef } from "react";
-import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
   Landmark,
@@ -49,8 +48,9 @@ import {
   getStoredB3Quotes,
   saveStoredB3Quotes,
 } from "@/lib/b3";
-import { fetchB3LiveQuotes, fetchB3IbovQuote, type B3IndexQuote } from "@/lib/b3.functions";
+import { useLiveB3Prices, useLiveIbovQuote } from "@/lib/b3-live";
 import { searchBrapiAssets, fetchBrapiQuote, type BrapiStockItem } from "@/lib/brapi.functions";
+import { recomendarAlocacao, type PerfilRisco, type AlocacaoAtivo } from "@/lib/portfolio-recommender";
 import { b3StoredBuyPrice } from "@/lib/portfolio-math";
 import {
   getStoredPortfolio,
@@ -65,15 +65,34 @@ export const Route = createFileRoute("/_authenticated/b3")({
 });
 
 function B3DividendosPage() {
-  const getLiveQuotesFn = useServerFn(fetchB3LiveQuotes);
-  const getIbovQuoteFn = useServerFn(fetchB3IbovQuote);
-  const searchBrapiFn = useServerFn(searchBrapiAssets);
-  const fetchBrapiQuoteFn = useServerFn(fetchBrapiQuote);
+  // ---- Busca BRAPI (cotação ao vivo via API externa) ----
   const [brapiSearchResults, setBrapiSearchResults] = useState<BrapiStockItem[]>([]);
   const [isSearchingBrapi, setIsSearchingBrapi] = useState(false);
 
   const [assets, setAssets] = useState<B3Stock[]>([]);
-  const [ibovQuote, setIbovQuote] = useState<B3IndexQuote | null>(null);
+
+  // ----- Cotações ao vivo B3 (Yahoo Finance – cliente) -----
+  const symbols = useMemo(() => assets.map((a) => `${a.ticker}.SA`), [assets]);
+  const { data: liveB3Quotes = new Map(), isFetching: b3Fetching, refetch: refetchLiveB3 } = useLiveB3Prices(symbols);
+
+  // Aplica cotações ao vivo na lista de ativos sempre que chegam novas cotações
+  useEffect(() => {
+    if (liveB3Quotes.size > 0) {
+      const updated = applyLiveQuotesToB3Assets(assets, liveB3Quotes);
+      setAssets(updated);
+      const plain = Object.fromEntries(liveB3Quotes);
+      setAuditedQuotes(plain as Record<string, { price: number; change24h: number; updatedAt: string; marketState?: "OPEN" | "CLOSED" }>);
+      saveStoredB3Quotes(plain as Record<string, { price: number; change24h: number; updatedAt: string; marketState?: "OPEN" | "CLOSED" }>);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveB3Quotes]);
+
+  const [ibovQuote, setIbovQuote] = useState<{ price: number; change24h: number; updatedAt: string; marketState: "OPEN" | "CLOSED"; isFallback?: boolean } | null>(null);
+  // IBOVESPA ao vivo (Yahoo Finance – cliente)
+  const { data: ibovLive, isFetching: ibovFetching, refetch: refetchIbov } = useLiveIbovQuote();
+  useEffect(() => {
+    if (ibovLive) setIbovQuote({ ...ibovLive, isFallback: false });
+  }, [ibovLive]);
   const [selicInfo, setSelicInfo] = useState<{ rate: number; isFallback: boolean; date: string }>({
     rate: 13.75,
     isFallback: true,
@@ -101,41 +120,29 @@ function B3DividendosPage() {
   const [buyDate, setBuyDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [isSaving, setIsSaving] = useState(false);
 
-  // Inicializa dados e busca cotações oficiais e taxa Selic oficial
+  // ---- Estado: Recomendação de Alocação por Perfil de Risco ----
+  const [capitalBrl, setCapitalBrl] = useState<number>(0);
+  const [perfilRisco, setPerfilRisco] = useState<PerfilRisco>("moderado");
+  const [alocacoes, setAlocacoes] = useState<AlocacaoAtivo[]>([]);
+
+  // Inicializa dados e taxa Selic oficial
   useEffect(() => {
     syncCustomB3WithCloud().then(() => {
       const current = getB3Assets();
       setAssets(current);
-      // Auto-audita os ativos em background para garantir paridade com Status Invest / B3
-      if (current.length > 0) {
-        getLiveQuotesFn({ data: current.map((a) => a.ticker) })
-          .then((live) => {
-            if (live && Object.keys(live).length > 0) {
-              saveStoredB3Quotes(live);
-              setAuditedQuotes(live);
-              setAssets(applyLiveQuotesToB3Assets(current, live));
-              setLastAuditTime(new Date().toLocaleTimeString("pt-BR"));
-            }
-          })
-          .catch(() => {});
-      }
+      // As cotações ao vivo chegam automaticamente via useLiveB3Prices
     });
     fetchOfficialSelicRate().then((info) => setSelicInfo(info));
-    getIbovQuoteFn().then((q) => { if (q) setIbovQuote(q); }).catch(() => {});
+    // ibovQuote é preenchido pelo hook useLiveIbovQuote via useEffect
   }, []);
 
-  // Executa auditoria manual e recálculo de integridade
+  // Auditoria manual usando o refetch do hook
   const handleRunAuditor = async () => {
     setIsAuditing(true);
     try {
-      const tickersToAudit = assets.map((a) => a.ticker);
-      const live = await getLiveQuotesFn({ data: tickersToAudit });
-      if (live && Object.keys(live).length > 0) {
-        saveStoredB3Quotes(live);
-        setAuditedQuotes(live);
-        const updated = applyLiveQuotesToB3Assets(assets, live);
-        setAssets(updated);
-        const count = Object.keys(live).length;
+      await refetchLiveB3();
+      if (liveB3Quotes.size > 0) {
+        const count = liveB3Quotes.size;
         setLastAuditTime(new Date().toLocaleTimeString("pt-BR"));
         toast.success(`Auditoria Concluída: ${count} ativos conferidos com o mercado em tempo real!`);
       } else {
@@ -166,21 +173,9 @@ function B3DividendosPage() {
       const current = getB3Assets();
       setAssets(current);
 
-      // Re-audita cotações com o servidor
-      try {
-        const [live, ibov] = await Promise.all([
-          getLiveQuotesFn({ data: current.map((a) => a.ticker) }),
-          getIbovQuoteFn(),
-        ]);
-        if (live && Object.keys(live).length > 0) {
-          saveStoredB3Quotes(live);
-          setAuditedQuotes(live);
-          setAssets(applyLiveQuotesToB3Assets(current, live));
-          setLastAuditTime(new Date().toLocaleTimeString("pt-BR"));
-        }
-        if (ibov) setIbovQuote(ibov);
-      } catch {}
-
+      // Atualiza cotações via hooks do Yahoo Finance
+      await Promise.all([refetchLiveB3(), refetchIbov()]);
+      setLastAuditTime(new Date().toLocaleTimeString("pt-BR"));
       toast.success("Indicadores e cotações da B3 auditados e atualizados!");
     } catch {
       toast.error("Erro ao atualizar cotações.");
@@ -202,7 +197,7 @@ function B3DividendosPage() {
     }
     const timer = setTimeout(() => {
       setIsSearchingBrapi(true);
-      searchBrapiFn({ data: universeQuery.trim() })
+      searchBrapiAssets(universeQuery.trim())
         .then((res) => {
           if (Array.isArray(res)) setBrapiSearchResults(res);
         })
@@ -278,7 +273,7 @@ function B3DividendosPage() {
   const handleImportAssetFromBrapi = async (item: BrapiStockItem) => {
     toast.loading(`Consultando ${item.stock} na BRAPI...`, { id: "brapi-import" });
     try {
-      const detail = await fetchBrapiQuoteFn({ data: item.stock });
+      const detail = await fetchBrapiQuote(item.stock);
       const price = detail?.regularMarketPrice || item.close || 10;
       const lpa = detail?.earningsPerShare && detail.earningsPerShare > 0 ? detail.earningsPerShare : 1.5;
       const pl = detail?.priceEarnings && detail.priceEarnings > 0 ? detail.priceEarnings : Number((price / lpa).toFixed(1));
@@ -724,6 +719,157 @@ function B3DividendosPage() {
             ))}
           </div>
         </div>
+      </div>
+
+      {/* =====================================================
+          RECOMENDAÇÃO DE ALOCAÇÃO POR PERFIL DE RISCO
+          ===================================================== */}
+      <div className="rounded-2xl border border-blue-500/25 bg-gradient-to-b from-blue-950/20 via-card to-card p-5 shadow-lg space-y-4">
+        <div className="flex items-center gap-2.5 border-b border-border/40 pb-3">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-500/15 text-blue-400 border border-blue-500/30">
+            <Sparkles className="h-4 w-4" />
+          </span>
+          <div>
+            <h3 className="text-sm font-bold text-foreground uppercase tracking-wide font-mono flex items-center gap-2">
+              Recomendação de Alocação
+              <span className="rounded bg-blue-500/20 px-2 py-0.5 text-[10px] text-blue-400 font-bold border border-blue-500/30">
+                POR PERFIL
+              </span>
+            </h3>
+            <p className="text-[11px] text-muted-foreground">
+              Informe quanto deseja investir e escolha seu perfil. O portal distribui automaticamente entre os melhores ativos.
+            </p>
+          </div>
+        </div>
+
+        {/* Controles de entrada */}
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-col gap-1">
+            <label className="text-[11px] font-mono text-muted-foreground uppercase">
+              Capital a investir (R$)
+            </label>
+            <input
+              type="number"
+              min={0}
+              step={100}
+              placeholder="Ex: 5000"
+              value={capitalBrl || ""}
+              onChange={(e) => setCapitalBrl(Number(e.target.value))}
+              className="h-9 w-40 rounded-lg border border-border/60 bg-background/80 px-3 text-sm font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="text-[11px] font-mono text-muted-foreground uppercase">
+              Perfil de risco
+            </label>
+            <select
+              value={perfilRisco}
+              onChange={(e) => setPerfilRisco(e.target.value as PerfilRisco)}
+              className="h-9 w-44 rounded-lg border border-border/60 bg-background/80 px-3 text-sm font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+            >
+              <option value="conservador">🛡️ Conservador (score ≥ 65)</option>
+              <option value="moderado">⚖️ Moderado (score 45–64)</option>
+              <option value="alto_risco">🚀 Alto Risco (score &lt; 45)</option>
+            </select>
+          </div>
+          <Button
+            onClick={() => setAlocacoes(recomendarAlocacao(capitalBrl, assets, perfilRisco))}
+            disabled={capitalBrl <= 0 || assets.length === 0}
+            className="h-9 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs px-4 gap-2"
+          >
+            <Sparkles className="h-4 w-4" />
+            Calcular Alocação
+          </Button>
+          {alocacoes.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setAlocacoes([])}
+              className="h-9 text-xs gap-1 text-muted-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+              Limpar
+            </Button>
+          )}
+        </div>
+
+        {/* Tabela de resultados */}
+        {alocacoes.length > 0 && (
+          <div className="overflow-x-auto rounded-xl border border-border/60">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-border/60 bg-muted/30">
+                  <th className="px-4 py-2.5 text-left font-mono text-[11px] text-muted-foreground uppercase">#</th>
+                  <th className="px-4 py-2.5 text-left font-mono text-[11px] text-muted-foreground uppercase">Ativo</th>
+                  <th className="px-4 py-2.5 text-left font-mono text-[11px] text-muted-foreground uppercase">Setor</th>
+                  <th className="px-4 py-2.5 text-center font-mono text-[11px] text-muted-foreground uppercase">Score</th>
+                  <th className="px-4 py-2.5 text-center font-mono text-[11px] text-muted-foreground uppercase">Peso %</th>
+                  <th className="px-4 py-2.5 text-right font-mono text-[11px] text-muted-foreground uppercase">Valor (BRL)</th>
+                  <th className="px-4 py-2.5 text-right font-mono text-[11px] text-muted-foreground uppercase">Cotas estimadas</th>
+                </tr>
+              </thead>
+              <tbody>
+                {alocacoes.map((a, idx) => {
+                  const cotas = a.precoAtual > 0 ? Math.floor(a.valorBrl / a.precoAtual) : 0;
+                  return (
+                    <tr
+                      key={a.ticker}
+                      className="border-b border-border/40 hover:bg-blue-500/5 transition-colors cursor-pointer"
+                      onClick={() => {
+                        const found = assets.find((x) => x.ticker === a.ticker);
+                        if (found) handleOpenDossier(found);
+                      }}
+                    >
+                      <td className="px-4 py-2.5 font-mono text-muted-foreground">#{idx + 1}</td>
+                      <td className="px-4 py-2.5">
+                        <div className="font-mono font-bold text-foreground">{a.ticker}</div>
+                        <div className="text-[10px] text-muted-foreground truncate max-w-[140px]">{a.nome}</div>
+                      </td>
+                      <td className="px-4 py-2.5 text-muted-foreground text-[11px]">{a.setor}</td>
+                      <td className="px-4 py-2.5 text-center">
+                        <span className="font-mono font-bold text-blue-400">{a.score}</span>
+                      </td>
+                      <td className="px-4 py-2.5 text-center font-mono font-semibold text-foreground">
+                        {a.pesoPct.toFixed(1)}%
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono font-bold text-emerald-400">
+                        R$ {a.valorBrl.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono text-foreground">
+                        {cotas > 0 ? `${cotas}x` : "—"}
+                        {a.precoAtual > 0 && (
+                          <div className="text-[10px] text-muted-foreground">@ R$ {a.precoAtual.toFixed(2)}</div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="border-t border-border/60 bg-muted/20">
+                  <td colSpan={4} className="px-4 py-2.5 font-mono text-[11px] text-muted-foreground">
+                    Total de {alocacoes.length} ativo{alocacoes.length !== 1 ? "s" : ""} recomendado{alocacoes.length !== 1 ? "s" : ""}
+                  </td>
+                  <td className="px-4 py-2.5 text-center font-mono font-bold text-foreground">100%</td>
+                  <td className="px-4 py-2.5 text-right font-mono font-bold text-emerald-400">
+                    R$ {capitalBrl.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+
+        {alocacoes.length === 0 && capitalBrl > 0 && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300 flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+            <span>
+              Nenhum ativo encontrado para o perfil <strong>{perfilRisco}</strong> na sua lista atual.
+              Tente adicionar mais ativos ou mude o perfil de risco.
+            </span>
+          </div>
+        )}
       </div>
 
       {/* BARRA DE FILTROS E BUSCA NA TABELA */}
