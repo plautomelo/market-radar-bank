@@ -34,7 +34,7 @@ import { HelpTooltip } from "@/components/HelpTooltip";
 import { useLiveCryptoPrices, livePricesToObservations } from "@/lib/live-prices";
 
 export const Route = createFileRoute("/_authenticated/ativos/")({
-  head: () => ({ meta: [{ title: "Radar & Recomendações - Longevitys" }] }),
+  head: () => ({ meta: [{ title: "Mercado Cripto - Longevitys" }] }),
   component: RadarRecomendacoesPage,
 });
 
@@ -379,11 +379,11 @@ function RadarRecomendacoesPage() {
           <div className="flex items-center gap-2">
             <Radar className="h-6 w-6 text-emerald-400" />
             <h1 className="text-2xl font-bold tracking-tight text-white">
-              Radar & Recomendações Institucionais
+              Mercado Cripto — Top Recomendações do Dia
             </h1>
           </div>
           <p className="text-sm text-neutral-400 mt-1">
-            Simulador de diversificação e ranking quantitativo com notas de 0 a 100.
+            Vitrine dos melhores ativos por Score de Longevidade · Ranking quantitativo de 0 a 100.
           </p>
         </div>
         <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-mono bg-emerald-950/30 border border-emerald-500/20 rounded-lg px-3 py-1.5">
@@ -394,6 +394,109 @@ function RadarRecomendacoesPage() {
           <span className="text-neutral-500 ml-1">· CoinGecko ao vivo</span>
         </div>
       </header>
+
+      {/* ================================================================
+          VITRINE TOP 3 CRIPTOMOEDAS DO DIA — LONGEVITYS
+          Seleção automática pelos maiores Scores de Longevidade
+          ================================================================ */}
+      {scoredAssets.length > 0 && (() => {
+        const brl = getUsdToBrlRate();
+        // Top 3: maior score, com preço disponível e sem problemas de qualidade
+        const top3 = scoredAssets
+          .filter((a) => a.price_usd && a.price_usd > 0 && a.quality_issues_count === 0)
+          .slice(0, 3);
+
+        const motivos: Record<string, string> = {
+          BTC: "Reserva de valor digital com maior capitalização do mundo e adoção institucional comprovada.",
+          ETH: "Maior ecossistema de contratos inteligentes, staking ativo e infraestrutura de liquidez global.",
+          SOL: "Alta velocidade de transações, ecossistema DeFi em expansão e comunidade de desenvolvedores robusta.",
+          BNB: "Token nativo do maior exchange do mundo com utilidade real e queima deflacionária constante.",
+          AVAX: "Líder em subnets com finalidade rápida, forte adoção institucional e TVL crescente.",
+          LINK: "Protocolo de oráculos indispensável para o ecossistema DeFi com parceiros estratégicos globais.",
+          ADA: "Projeto acadêmico de longa data com governança on-chain sólida e expansão em mercados emergentes.",
+          DOT: "Arquitetura multichain pioneira que conecta diferentes blockchains com segurança compartilhada.",
+          NEAR: "Blockchain escalável com sharding dinâmico e foco em experiência do usuário.",
+        };
+
+        const cores = [
+          { borda: "border-yellow-500/40", bg: "from-yellow-950/20", texto: "text-yellow-400", badge: "bg-yellow-500/20 border-yellow-500/40 text-yellow-300" },
+          { borda: "border-blue-500/40",   bg: "from-blue-950/20",   texto: "text-blue-400",   badge: "bg-blue-500/20 border-blue-500/40 text-blue-300" },
+          { borda: "border-purple-500/40", bg: "from-purple-950/20", texto: "text-purple-400", badge: "bg-purple-500/20 border-purple-500/40 text-purple-300" },
+        ];
+
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-yellow-400" />
+              <h2 className="text-base font-bold text-white">🏆 Top 3 Criptomoedas do Dia</h2>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-300">
+                LONGEVITYS SCORE
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {top3.map((a, idx) => {
+                const cor = cores[idx];
+                const priceBrl = (a.price_usd || 0) * brl;
+                const motivo = motivos[a.symbol] || `Score de longevidade ${a.score.totalScore}/100 — fundamentos sólidos e liquidez comprovada.`;
+                return (
+                  <div
+                    key={a.id}
+                    className={`rounded-2xl border ${cor.borda} bg-gradient-to-b ${cor.bg} via-neutral-900/60 to-neutral-900/40 p-5 flex flex-col gap-3 cursor-pointer hover:scale-[1.01] transition-transform`}
+                    onClick={() => handleOpenAsset(a)}
+                  >
+                    {/* Posição + ticker */}
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-xl font-black font-mono ${cor.texto}`}>#{idx + 1}</span>
+                        <div>
+                          <div className={`font-bold text-sm font-mono ${cor.texto}`}>{a.symbol}</div>
+                          <div className="text-[11px] text-neutral-400 truncate max-w-[130px]">{a.name}</div>
+                        </div>
+                      </div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${cor.badge}`}>
+                        Score {a.score.totalScore}
+                      </span>
+                    </div>
+
+                    {/* Cotação dupla */}
+                    <div className="rounded-xl bg-neutral-900/70 border border-neutral-800 px-3 py-2">
+                      <div className="text-[10px] text-neutral-500 uppercase font-mono mb-0.5">Cotação atual</div>
+                      <div className="font-bold text-white text-sm font-mono">
+                        R$ {priceBrl.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                      <div className="text-xs text-neutral-400 font-mono">
+                        $ {(a.price_usd || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {a.price_change_24h != null && (
+                          <span className={`ml-2 font-bold ${a.price_change_24h >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                            {a.price_change_24h >= 0 ? "+" : ""}{a.price_change_24h.toFixed(2)}%
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Motivo em linguagem simples */}
+                    <p className="text-[11px] text-neutral-300 leading-relaxed">{motivo}</p>
+
+                    {/* Botão Adicionar */}
+                    <Button
+                      size="sm"
+                      className={`w-full text-xs font-bold gap-1.5 ${
+                        idx === 0 ? "bg-yellow-600 hover:bg-yellow-500 text-black" :
+                        idx === 1 ? "bg-blue-600 hover:bg-blue-500 text-white" :
+                                    "bg-purple-600 hover:bg-purple-500 text-white"
+                      }`}
+                      onClick={(e) => { e.stopPropagation(); handleOpenAsset(a); }}
+                    >
+                      <PlusCircle className="h-3.5 w-3.5" />
+                      Adicionar à Carteira
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* SIMULADOR DE ALOCAÇÃO 70 / 20 / 10 COM TOP 3 EM CADA PERFIL */}
       <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-950/20 via-neutral-900/60 to-neutral-900/40 p-6 space-y-5">

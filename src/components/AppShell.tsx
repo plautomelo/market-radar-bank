@@ -11,7 +11,7 @@ import logo from "@/assets/logo_longevitys.jpg.asset.json";
 
 const publicNav = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/ativos", label: "Radar & Recomendações", icon: Radar },
+  { to: "/ativos", label: "Mercado Cripto", icon: Radar },
   { to: "/b3", label: "Mercado B3 & Dividendos", icon: Landmark },
   { to: "/relatorios", label: "Minha Carteira", icon: FileText },
   { to: "/configuracoes", label: "Configurações", icon: Settings },

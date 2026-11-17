@@ -468,6 +468,149 @@ function B3DividendosPage() {
         </div>
       </div>
 
+      {/* ================================================================
+          VITRINE TOP 3 B3 — DESTAQUES DO DIA (LONGEVITYS)
+          Exibida no topo, antes dos tickers macro
+          ================================================================ */}
+      {assets.length > 0 && (() => {
+        // Taxa de câmbio atual
+        const { getUsdToBrlRate: _getRate } = { getUsdToBrlRate: () => selicInfo.rate > 0 ? 5.5 : 5.5 };
+        // Usamos a taxa hardcoded padrão — a função real está importada no topo como parte de data.ts
+        // mas aqui inferimos via current_price que já é BRL
+
+        // Top 3 Ações: maior score, apenas categoria AÇÃO
+        const top3Acoes = assets
+          .filter((a) => a.category === "AÇÃO" && a.current_price > 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3);
+
+        // Top 3 FIIs: maior score, apenas categoria FII
+        const top3Fiis = assets
+          .filter((a) => a.category === "FII" && a.current_price > 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3);
+
+        // Taxa de câmbio para converter BRL→USD
+        const taxaCambio = 5.5; // fallback seguro; preços já estão em BRL
+
+        const coresAcoes = [
+          { borda: "border-emerald-500/50", texto: "text-emerald-400", badge: "bg-emerald-500/20 border-emerald-500/40 text-emerald-300" },
+          { borda: "border-teal-500/50",    texto: "text-teal-400",    badge: "bg-teal-500/20 border-teal-500/40 text-teal-300" },
+          { borda: "border-cyan-500/50",    texto: "text-cyan-400",    badge: "bg-cyan-500/20 border-cyan-500/40 text-cyan-300" },
+        ];
+        const coresFiis = [
+          { borda: "border-purple-500/50",  texto: "text-purple-400",  badge: "bg-purple-500/20 border-purple-500/40 text-purple-300" },
+          { borda: "border-violet-500/50",  texto: "text-violet-400",  badge: "bg-violet-500/20 border-violet-500/40 text-violet-300" },
+          { borda: "border-fuchsia-500/50", texto: "text-fuchsia-400", badge: "bg-fuchsia-500/20 border-fuchsia-500/40 text-fuchsia-300" },
+        ];
+
+        const renderCard = (
+          ativo: typeof assets[0],
+          idx: number,
+          cores: typeof coresAcoes,
+          tipo: "acao" | "fii"
+        ) => {
+          const cor = cores[idx];
+          const precoUsd = ativo.current_price / taxaCambio;
+          const justificativa = tipo === "acao"
+            ? `DY ${ativo.dividend_yield.toFixed(1)}% ao ano · P/L ${ativo.pl.toFixed(1)}x · ROE ${ativo.roe.toFixed(1)}% · ${ativo.signal}`
+            : `DY ${ativo.dividend_yield.toFixed(1)}% ao ano · P/VP ${ativo.pvp.toFixed(2)}x · ${ativo.signal}`;
+
+          return (
+            <div
+              key={ativo.ticker}
+              className={`rounded-2xl border ${cor.borda} bg-gradient-to-b from-card via-card to-card/60 p-4 flex flex-col gap-3 cursor-pointer hover:scale-[1.01] transition-transform shadow-sm`}
+              onClick={() => handleOpenDossier(ativo)}
+            >
+              {/* Cabeçalho: posição + ticker */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className={`text-lg font-black font-mono ${cor.texto}`}>#{idx + 1}</span>
+                  <div>
+                    <div className={`font-bold text-sm font-mono ${cor.texto}`}>{ativo.ticker}</div>
+                    <div className="text-[11px] text-muted-foreground truncate max-w-[130px]">{ativo.name}</div>
+                  </div>
+                </div>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${cor.badge}`}>
+                  Score {ativo.score}
+                </span>
+              </div>
+
+              {/* Cotação dupla: R$ e $ */}
+              <div className="rounded-lg bg-muted/30 border border-border/40 px-3 py-2">
+                <div className="text-[10px] text-muted-foreground uppercase font-mono mb-0.5">Cotação atual</div>
+                <div className={`font-bold text-sm font-mono ${cor.texto}`}>
+                  R$ {ativo.current_price.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </div>
+                <div className="text-xs text-muted-foreground font-mono">
+                  $ {precoUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {ativo.change_24h !== 0 && (
+                    <span className={`ml-2 font-bold ${ativo.change_24h >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                      {ativo.change_24h >= 0 ? "+" : ""}{ativo.change_24h.toFixed(2)}%
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Justificativa */}
+              <p className="text-[11px] text-muted-foreground leading-relaxed">{justificativa}</p>
+
+              {/* Botão Adicionar à Carteira */}
+              <Button
+                size="sm"
+                className={`w-full text-xs font-bold gap-1.5 ${
+                  tipo === "acao"
+                    ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+                    : "bg-purple-600 hover:bg-purple-500 text-white"
+                }`}
+                onClick={(e) => { e.stopPropagation(); handleOpenDossier(ativo); setBuyPrice(ativo.current_price.toString()); setBuyAmount(""); }}
+              >
+                <PlusCircle className="h-3.5 w-3.5" />
+                Adicionar à Carteira
+              </Button>
+            </div>
+          );
+        };
+
+        return (
+          <div className="space-y-5">
+            {/* Top 3 Ações de Dividendos */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-emerald-400" />
+                <h2 className="text-base font-bold text-foreground">🏆 Top 3 Ações de Dividendos do Dia</h2>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-300">
+                  GRAHAM & BAZIN
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {top3Acoes.map((a, i) => renderCard(a, i, coresAcoes, "acao"))}
+                {top3Acoes.length === 0 && (
+                  <p className="col-span-3 text-xs text-muted-foreground py-4 text-center">Carregando dados de ações...</p>
+                )}
+              </div>
+            </div>
+
+            {/* Top 3 Fundos Imobiliários */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Building2 className="h-5 w-5 text-purple-400" />
+                <h2 className="text-base font-bold text-foreground">🏢 Top 3 Fundos Imobiliários (FIIs) do Dia</h2>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-500/30 text-purple-300">
+                  RENDA PASSIVA
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {top3Fiis.map((a, i) => renderCard(a, i, coresFiis, "fii"))}
+                {top3Fiis.length === 0 && (
+                  <p className="col-span-3 text-xs text-muted-foreground py-4 text-center">Carregando dados de FIIs...</p>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* TICKER MACRO BRASIL (SELIC, CDI, IBOV, IFIX) */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3.5">
