@@ -1,4 +1,4 @@
-import { InvestmentDisclaimerBanner } from "@/components/InvestmentDisclaimerBanner";
+﻿import { InvestmentDisclaimerBanner } from "@/components/InvestmentDisclaimerBanner";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { toast } from "sonner";
@@ -45,10 +45,11 @@ import {
   syncCustomB3WithCloud,
   searchUniverseB3,
   applyLiveQuotesToB3Assets,
+  applyLiveFundamentalsToB3Assets,
   getStoredB3Quotes,
   saveStoredB3Quotes,
 } from "@/lib/b3";
-import { useLiveB3Prices, useLiveIbovQuote } from "@/lib/b3-live";
+import { useLiveB3Prices, useLiveIbovQuote, useLiveB3Fundamentals } from "@/lib/b3-live";
 import { searchBrapiAssets, fetchBrapiQuote, type BrapiStockItem } from "@/lib/brapi.functions";
 import { recomendarAlocacao, type PerfilRisco, type AlocacaoAtivo } from "@/lib/portfolio-recommender";
 import { b3StoredBuyPrice } from "@/lib/portfolio-math";
@@ -65,17 +66,28 @@ export const Route = createFileRoute("/_authenticated/b3")({
 });
 
 function B3DividendosPage() {
-  // ---- Busca BRAPI (cotação ao vivo via API externa) ----
+  // ---- Busca BRAPI (cotaÃ§Ã£o ao vivo via API externa) ----
   const [brapiSearchResults, setBrapiSearchResults] = useState<BrapiStockItem[]>([]);
   const [isSearchingBrapi, setIsSearchingBrapi] = useState(false);
 
   const [assets, setAssets] = useState<B3Stock[]>([]);
 
-  // ----- Cotações ao vivo B3 (Yahoo Finance – cliente) -----
+  // ----- CotaÃ§Ãµes ao vivo B3 (Yahoo Finance â€“ cliente) -----
   const symbols = useMemo(() => assets.map((a) => `${a.ticker}.SA`), [assets]);
   const { data: liveB3Quotes = new Map(), isFetching: b3Fetching, refetch: refetchLiveB3 } = useLiveB3Prices(symbols);
 
-  // Aplica cotações ao vivo na lista de ativos sempre que chegam novas cotações
+  // ----- Fundamentos ao vivo B3 (Yahoo Finance â€“ P/L, LPA, VPA, DY) -----
+  const { data: liveFundamentals, refetch: refetchFundamentals } = useLiveB3Fundamentals(symbols);
+
+  // Aplica fundamentos ao vivo sempre que chegam (recalcula Graham/Bazin/Score)
+  useEffect(() => {
+    if (liveFundamentals && liveFundamentals.size > 0) {
+      setAssets((prev) => applyLiveFundamentalsToB3Assets(prev, liveFundamentals));
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveFundamentals]);
+
+  // Aplica cotaÃ§Ãµes ao vivo na lista de ativos sempre que chegam novas cotaÃ§Ãµes
   useEffect(() => {
     if (liveB3Quotes.size > 0) {
       const updated = applyLiveQuotesToB3Assets(assets, liveB3Quotes);
@@ -88,7 +100,7 @@ function B3DividendosPage() {
   }, [liveB3Quotes]);
 
   const [ibovQuote, setIbovQuote] = useState<{ price: number; change24h: number; updatedAt: string; marketState: "OPEN" | "CLOSED"; isFallback?: boolean } | null>(null);
-  // IBOVESPA ao vivo (Yahoo Finance – cliente)
+  // IBOVESPA ao vivo (Yahoo Finance â€“ cliente)
   const { data: ibovLive, isFetching: ibovFetching, refetch: refetchIbov } = useLiveIbovQuote();
   useEffect(() => {
     if (ibovLive) setIbovQuote({ ...ibovLive, isFallback: false });
@@ -96,20 +108,20 @@ function B3DividendosPage() {
   const [selicInfo, setSelicInfo] = useState<{ rate: number; isFallback: boolean; date: string }>({
     rate: 13.75,
     isFallback: true,
-    date: "valor fixo de referência",
+    date: "valor fixo de referÃªncia",
   });
   const [tableFilter, setTableFilter] = useState("");
   const [selectedFilter, setSelectedFilter] = useState<"ALL" | "DIVIDENDOS" | "FIIS" | "BEST" | "GRAHAM">("ALL");
   const [selectedAsset, setSelectedAsset] = useState<B3Stock | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // AUDITOR & VALIDADOR DE INTEGRIDADE (PREGÃO REAL B3 / STATUS INVEST)
+  // AUDITOR & VALIDADOR DE INTEGRIDADE (PREGÃƒO REAL B3 / STATUS INVEST)
   const [isValidatorModalOpen, setIsValidatorModalOpen] = useState(false);
   const [isAuditing, setIsAuditing] = useState(false);
   const [lastAuditTime, setLastAuditTime] = useState<string | null>(null);
   const [auditedQuotes, setAuditedQuotes] = useState<Record<string, { price: number; change24h: number; updatedAt: string; marketState?: "OPEN" | "CLOSED" }>>(() => getStoredB3Quotes());
 
-  // MODAL DEDICADO DE BUSCA NO UNIVERSO B3 (PARA ADICIONAR ATIVOS QUE NÃO ESTÃO NA LISTA)
+  // MODAL DEDICADO DE BUSCA NO UNIVERSO B3 (PARA ADICIONAR ATIVOS QUE NÃƒO ESTÃƒO NA LISTA)
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [universeQuery, setUniverseQuery] = useState("");
   const universeInputRef = useRef<HTMLInputElement>(null);
@@ -120,7 +132,7 @@ function B3DividendosPage() {
   const [buyDate, setBuyDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [isSaving, setIsSaving] = useState(false);
 
-  // ---- Estado: Recomendação de Alocação por Perfil de Risco ----
+  // ---- Estado: RecomendaÃ§Ã£o de AlocaÃ§Ã£o por Perfil de Risco ----
   const [capitalBrl, setCapitalBrl] = useState<number>(0);
   const [perfilRisco, setPerfilRisco] = useState<PerfilRisco>("moderado");
   const [alocacoes, setAlocacoes] = useState<AlocacaoAtivo[]>([]);
@@ -130,10 +142,10 @@ function B3DividendosPage() {
     syncCustomB3WithCloud().then(() => {
       const current = getB3Assets();
       setAssets(current);
-      // As cotações ao vivo chegam automaticamente via useLiveB3Prices
+      // As cotaÃ§Ãµes ao vivo chegam automaticamente via useLiveB3Prices
     });
     fetchOfficialSelicRate().then((info) => setSelicInfo(info));
-    // ibovQuote é preenchido pelo hook useLiveIbovQuote via useEffect
+    // ibovQuote Ã© preenchido pelo hook useLiveIbovQuote via useEffect
   }, []);
 
   // Auditoria manual usando o refetch do hook
@@ -144,12 +156,12 @@ function B3DividendosPage() {
       if (liveB3Quotes.size > 0) {
         const count = liveB3Quotes.size;
         setLastAuditTime(new Date().toLocaleTimeString("pt-BR"));
-        toast.success(`Auditoria Concluída: ${count} ativos conferidos com o mercado em tempo real!`);
+        toast.success(`Auditoria ConcluÃ­da: ${count} ativos conferidos com o mercado em tempo real!`);
       } else {
-        toast.info("Cotações locais já estão alinhadas com o último fechamento da B3.");
+        toast.info("CotaÃ§Ãµes locais jÃ¡ estÃ£o alinhadas com o Ãºltimo fechamento da B3.");
       }
     } catch {
-      toast.error("Erro ao conectar com o serviço de auditoria da B3.");
+      toast.error("Erro ao conectar com o serviÃ§o de auditoria da B3.");
     } finally {
       setIsAuditing(false);
     }
@@ -173,18 +185,18 @@ function B3DividendosPage() {
       const current = getB3Assets();
       setAssets(current);
 
-      // Atualiza cotações via hooks do Yahoo Finance
-      await Promise.all([refetchLiveB3(), refetchIbov()]);
+      // Atualiza cotaÃ§Ãµes via hooks do Yahoo Finance
+      await Promise.all([refetchLiveB3(), refetchIbov(), refetchFundamentals()]);
       setLastAuditTime(new Date().toLocaleTimeString("pt-BR"));
-      toast.success("Indicadores e cotações da B3 auditados e atualizados!");
+      toast.success("Indicadores e cotaÃ§Ãµes da B3 auditados e atualizados!");
     } catch {
-      toast.error("Erro ao atualizar cotações.");
+      toast.error("Erro ao atualizar cotaÃ§Ãµes.");
     } finally {
       setIsRefreshing(false);
     }
   };
 
-  // Sugestões do Universo B3 enquanto o investidor digita no modal de busca
+  // SugestÃµes do Universo B3 enquanto o investidor digita no modal de busca
   const universeSuggestions = useMemo(() => {
     if (!universeQuery || universeQuery.trim().length < 1) return [];
     return searchUniverseB3(universeQuery);
@@ -207,7 +219,7 @@ function B3DividendosPage() {
     return () => clearTimeout(timer);
   }, [universeQuery]);
 
-  // Filtragem dos ativos que já estão na tabela
+  // Filtragem dos ativos que jÃ¡ estÃ£o na tabela
   const filteredAssets = useMemo(() => {
     return assets.filter((asset) => {
       const matchesSearch =
@@ -233,15 +245,15 @@ function B3DividendosPage() {
     });
   }, [assets, tableFilter, selectedFilter]);
 
-  // Top 5 Ações da B3 (ordenadas pelo score institucional de valor e proventos)
+  // Top 5 AÃ§Ãµes da B3 (ordenadas pelo score institucional de valor e proventos)
   const top5Acoes = useMemo(() => {
     return assets
-      .filter((a) => a.category === "AÇÃO")
+      .filter((a) => a.category === "AÃ‡ÃƒO")
       .sort((a, b) => b.score - a.score)
       .slice(0, 5);
   }, [assets]);
 
-  // Top 5 Fundos Imobiliários (FIIs) (ordenados pelo score de renda mensal e P/VP)
+  // Top 5 Fundos ImobiliÃ¡rios (FIIs) (ordenados pelo score de renda mensal e P/VP)
   const top5FIIs = useMemo(() => {
     return assets
       .filter((a) => a.category === "FII")
@@ -249,7 +261,7 @@ function B3DividendosPage() {
       .slice(0, 5);
   }, [assets]);
 
-  // Dossiê Analítico Recalculado em Tempo Real (Evita dados desatualizados ou incompletos em cache)
+  // DossiÃª AnalÃ­tico Recalculado em Tempo Real (Evita dados desatualizados ou incompletos em cache)
   const dossierAnalysis = useMemo(() => {
     if (!selectedAsset) return null;
     return calculateB3Score({
@@ -284,8 +296,8 @@ function B3DividendosPage() {
       const stockData: B3Stock = {
         ticker: item.stock,
         name: item.name || item.stock,
-        sector: item.sector || (isFii ? "Imobiliário / FII" : "Bolsa B3 / Geral"),
-        category: isFii ? "FII" : "AÇÃO",
+        sector: item.sector || (isFii ? "ImobiliÃ¡rio / FII" : "Bolsa B3 / Geral"),
+        category: isFii ? "FII" : "AÃ‡ÃƒO",
         current_price: price,
         change_24h: detail?.regularMarketChangePercent || item.change || 0,
         dividend_yield: isFii ? 9.5 : 6.5,
@@ -304,9 +316,9 @@ function B3DividendosPage() {
         score: 75,
         signal: "COMPRA MODERADA",
         rationale: ["Ativo importado em tempo real via BRAPI oficial da B3."],
-        pros: ["Cotação e P/L sincronizados via BRAPI oficial."],
+        pros: ["CotaÃ§Ã£o e P/L sincronizados via BRAPI oficial."],
         cons: [],
-        verdict: "Ativo ativo importado do pregão oficial.",
+        verdict: "Ativo ativo importado do pregÃ£o oficial.",
         graham_price: isFii ? 0 : Number(Math.sqrt(22.5 * lpa * vpa).toFixed(2)),
         bazin_price: Number(((price * 0.065) / 0.06).toFixed(2)),
         graham_upside: 0,
@@ -330,7 +342,7 @@ function B3DividendosPage() {
 
   // PUXAR ATIVO DO UNIVERSO B3 PARA A LISTA AUTOMATICAMENTE AO CLICAR
   const handleImportAssetFromUniverse = (item: B3Stock) => {
-    // 1. Salva na lista do usuário (localStorage + nuvem Supabase)
+    // 1. Salva na lista do usuÃ¡rio (localStorage + nuvem Supabase)
     saveCustomB3Asset(item);
     setAssets(getB3Assets());
 
@@ -338,17 +350,17 @@ function B3DividendosPage() {
     setIsSearchModalOpen(false);
     setUniverseQuery("");
 
-    // 3. Abre na mesma hora o Dossiê Fundamentalista com todos os cálculos
+    // 3. Abre na mesma hora o DossiÃª Fundamentalista com todos os cÃ¡lculos
     setSelectedAsset(item);
     setBuyPrice(item.current_price.toString());
     setBuyAmount("");
 
     toast.success(
-      `${item.ticker} (${item.name}) puxada para a sua lista com todas as informações!`
+      `${item.ticker} (${item.name}) puxada para a sua lista com todas as informaÃ§Ãµes!`
     );
   };
 
-  // Abrir Dossiê manualmente pela tabela
+  // Abrir DossiÃª manualmente pela tabela
   const handleOpenDossier = (asset: B3Stock) => {
     setSelectedAsset(asset);
     setBuyPrice(asset.current_price.toString());
@@ -364,11 +376,11 @@ function B3DividendosPage() {
     const prc = parseFloat(buyPrice);
 
     if (isNaN(qty) || qty <= 0) {
-      toast.error("Informe uma quantidade válida de cotas/ações.");
+      toast.error("Informe uma quantidade vÃ¡lida de cotas/aÃ§Ãµes.");
       return;
     }
     if (isNaN(prc) || prc <= 0) {
-      toast.error("Informe um preço de compra válido.");
+      toast.error("Informe um preÃ§o de compra vÃ¡lido.");
       return;
     }
 
@@ -381,7 +393,7 @@ function B3DividendosPage() {
         symbol: selectedAsset.ticker,
         name: selectedAsset.name,
         amount: qty,
-        buyPriceUsd: b3StoredBuyPrice(prc), // Salvo em BRL; convertido só em relatorios
+        buyPriceUsd: b3StoredBuyPrice(prc), // Salvo em BRL; convertido sÃ³ em relatorios
         buyCurrency: "BRL",
         date: buyDate,
         boughtAt: buyDate,
@@ -392,7 +404,7 @@ function B3DividendosPage() {
       await syncPortfolioWithCloud();
 
       toast.success(
-        `${qty}x ${selectedAsset.ticker} adicionado à sua carteira com sucesso!`
+        `${qty}x ${selectedAsset.ticker} adicionado Ã  sua carteira com sucesso!`
       );
       setSelectedAsset(null);
     } catch {
@@ -412,7 +424,7 @@ function B3DividendosPage() {
   return (
     <div className="space-y-6">
       <InvestmentDisclaimerBanner />
-      {/* CABEÇALHO EXECUTIVO INSTITUCIONAL COM BOTÃO DEDICADO DE BUSCA */}
+      {/* CABEÃ‡ALHO EXECUTIVO INSTITUCIONAL COM BOTÃƒO DEDICADO DE BUSCA */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between border-b border-border/40 pb-5">
         <div>
           <div className="flex items-center gap-2">
@@ -420,22 +432,22 @@ function B3DividendosPage() {
               <Landmark className="h-4 w-4" />
             </span>
             <span className="text-xs font-mono tracking-widest text-emerald-400 uppercase font-semibold">
-              Módulo B3 & Bolsa Brasileira
+              MÃ³dulo B3 & Bolsa Brasileira
             </span>
           </div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
             Mercado B3 & Dividendos Institucionais
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            Estratégia quantitativa inspirada nos mestres da Bolsa:{" "}
-            <span className="text-foreground font-medium">Benjamin Graham</span> (Margem de Segurança),{" "}
-            <span className="text-foreground font-medium">Décio Bazin</span> (Preço Teto 6%) e{" "}
+            EstratÃ©gia quantitativa inspirada nos mestres da Bolsa:{" "}
+            <span className="text-foreground font-medium">Benjamin Graham</span> (Margem de SeguranÃ§a),{" "}
+            <span className="text-foreground font-medium">DÃ©cio Bazin</span> (PreÃ§o Teto 6%) e{" "}
             <span className="text-foreground font-medium">Luiz Barsi</span> (Setores Perenes BEST).
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* BOTÃO PRINCIPAL: PROCURAR ATIVO NA BOLSA B3 */}
+          {/* BOTÃƒO PRINCIPAL: PROCURAR ATIVO NA BOLSA B3 */}
           <Button
             onClick={() => setIsSearchModalOpen(true)}
             className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs h-10 px-4 gap-2 shadow-md shadow-emerald-950/20"
@@ -444,7 +456,7 @@ function B3DividendosPage() {
             Procurar Ativo na Bolsa B3
           </Button>
 
-          {/* BOTÃO DO AUDITOR & VALIDADOR DE INTEGRIDADE */}
+          {/* BOTÃƒO DO AUDITOR & VALIDADOR DE INTEGRIDADE */}
           <Button
             variant="outline"
             size="sm"
@@ -469,29 +481,29 @@ function B3DividendosPage() {
       </div>
 
       {/* ================================================================
-          VITRINE TOP 3 B3 — DESTAQUES DO DIA (LONGEVITYS)
+          VITRINE TOP 3 B3 â€” DESTAQUES DO DIA (LONGEVITYS)
           Exibida no topo, antes dos tickers macro
           ================================================================ */}
       {assets.length > 0 && (() => {
-        // Taxa de câmbio atual
+        // Taxa de cÃ¢mbio atual
         const { getUsdToBrlRate: _getRate } = { getUsdToBrlRate: () => selicInfo.rate > 0 ? 5.5 : 5.5 };
-        // Usamos a taxa hardcoded padrão — a função real está importada no topo como parte de data.ts
-        // mas aqui inferimos via current_price que já é BRL
+        // Usamos a taxa hardcoded padrÃ£o â€” a funÃ§Ã£o real estÃ¡ importada no topo como parte de data.ts
+        // mas aqui inferimos via current_price que jÃ¡ Ã© BRL
 
-        // Top 3 Ações: maior score, apenas categoria AÇÃO
+        // Top 3 AÃ§Ãµes: maior score, apenas categoria AÃ‡ÃƒO com DY mÃ­nimo (critÃ©rio Bazin â‰¥ 4%)
         const top3Acoes = assets
-          .filter((a) => a.category === "AÇÃO" && a.current_price > 0)
+          .filter((a) => a.category === "AÃ‡ÃƒO" && a.current_price > 0 && a.dividend_yield >= 4.0)
           .sort((a, b) => b.score - a.score)
           .slice(0, 3);
 
-        // Top 3 FIIs: maior score, apenas categoria FII
+        // Top 3 FIIs: maior score, apenas categoria FII com DY mÃ­nimo (Bazin â‰¥ 6%)
         const top3Fiis = assets
-          .filter((a) => a.category === "FII" && a.current_price > 0)
+          .filter((a) => a.category === "FII" && a.current_price > 0 && a.dividend_yield >= 6.0)
           .sort((a, b) => b.score - a.score)
           .slice(0, 3);
 
-        // Taxa de câmbio para converter BRL→USD
-        const taxaCambio = 5.5; // fallback seguro; preços já estão em BRL
+        // Taxa de cÃ¢mbio para converter BRLâ†’USD
+        const taxaCambio = 5.5; // fallback seguro; preÃ§os jÃ¡ estÃ£o em BRL
 
         const coresAcoes = [
           { borda: "border-emerald-500/50", texto: "text-emerald-400", badge: "bg-emerald-500/20 border-emerald-500/40 text-emerald-300" },
@@ -504,6 +516,9 @@ function B3DividendosPage() {
           { borda: "border-fuchsia-500/50", texto: "text-fuchsia-400", badge: "bg-fuchsia-500/20 border-fuchsia-500/40 text-fuchsia-300" },
         ];
 
+        // Verifica se fundamentos ao vivo jÃ¡ chegaram
+        const temFundamentosVivos = liveFundamentals && liveFundamentals.size > 0;
+
         const renderCard = (
           ativo: typeof assets[0],
           idx: number,
@@ -512,9 +527,22 @@ function B3DividendosPage() {
         ) => {
           const cor = cores[idx];
           const precoUsd = ativo.current_price / taxaCambio;
+
+          // Justificativa enriquecida com Graham e Bazin
+          const grahamInfo = tipo === "acao" && ativo.graham_price > 0
+            ? ` Â· Graham R$ ${ativo.graham_price.toFixed(2)} (${ativo.graham_upside >= 0 ? "+" : ""}${ativo.graham_upside.toFixed(0)}%)`
+            : "";
+          const bazinInfo = ativo.bazin_price > 0
+            ? ` Â· Teto Bazin R$ ${ativo.bazin_price.toFixed(2)}`
+            : "";
           const justificativa = tipo === "acao"
-            ? `DY ${ativo.dividend_yield.toFixed(1)}% ao ano · P/L ${ativo.pl.toFixed(1)}x · ROE ${ativo.roe.toFixed(1)}% · ${ativo.signal}`
-            : `DY ${ativo.dividend_yield.toFixed(1)}% ao ano · P/VP ${ativo.pvp.toFixed(2)}x · ${ativo.signal}`;
+            ? `DY ${ativo.dividend_yield.toFixed(1)}% ao ano Â· P/L ${ativo.pl.toFixed(1)}x Â· ROE ${ativo.roe.toFixed(1)}%${grahamInfo}${bazinInfo}`
+            : `DY ${ativo.dividend_yield.toFixed(1)}% ao ano Â· P/VP ${ativo.pvp.toFixed(2)}x${bazinInfo} Â· ${ativo.signal}`;
+
+          // Data dos fundamentos
+          const dataFund = ativo.fundamentals_as_of
+            ? new Date(ativo.fundamentals_as_of).toLocaleDateString("pt-BR")
+            : "2025-Q3";
 
           return (
             <div
@@ -522,7 +550,7 @@ function B3DividendosPage() {
               className={`rounded-2xl border ${cor.borda} bg-gradient-to-b from-card via-card to-card/60 p-4 flex flex-col gap-3 cursor-pointer hover:scale-[1.01] transition-transform shadow-sm`}
               onClick={() => handleOpenDossier(ativo)}
             >
-              {/* Cabeçalho: posição + ticker */}
+              {/* CabeÃ§alho: posiÃ§Ã£o + ticker */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className={`text-lg font-black font-mono ${cor.texto}`}>#{idx + 1}</span>
@@ -536,9 +564,9 @@ function B3DividendosPage() {
                 </span>
               </div>
 
-              {/* Cotação dupla: R$ e $ */}
+              {/* CotaÃ§Ã£o dupla: R$ e $ */}
               <div className="rounded-lg bg-muted/30 border border-border/40 px-3 py-2">
-                <div className="text-[10px] text-muted-foreground uppercase font-mono mb-0.5">Cotação atual</div>
+                <div className="text-[10px] text-muted-foreground uppercase font-mono mb-0.5">CotaÃ§Ã£o atual</div>
                 <div className={`font-bold text-sm font-mono ${cor.texto}`}>
                   R$ {ativo.current_price.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
@@ -555,7 +583,12 @@ function B3DividendosPage() {
               {/* Justificativa */}
               <p className="text-[11px] text-muted-foreground leading-relaxed">{justificativa}</p>
 
-              {/* Botão Adicionar à Carteira */}
+              {/* Data dos fundamentos */}
+              <div className="text-[9px] text-muted-foreground/60 font-mono">
+                Fundamentos: {dataFund} {temFundamentosVivos && liveFundamentals?.has(ativo.ticker) ? "Â· âœ… Atualizado ao vivo" : "Â· âš ï¸ Base 2025-Q3"}
+              </div>
+
+              {/* BotÃ£o Adicionar Ã  Carteira */}
               <Button
                 size="sm"
                 className={`w-full text-xs font-bold gap-1.5 ${
@@ -566,7 +599,7 @@ function B3DividendosPage() {
                 onClick={(e) => { e.stopPropagation(); handleOpenDossier(ativo); setBuyPrice(ativo.current_price.toString()); setBuyAmount(""); }}
               >
                 <PlusCircle className="h-3.5 w-3.5" />
-                Adicionar à Carteira
+                Adicionar Ã  Carteira
               </Button>
             </div>
           );
@@ -574,11 +607,11 @@ function B3DividendosPage() {
 
         return (
           <div className="space-y-5">
-            {/* Top 3 Ações de Dividendos */}
+            {/* Top 3 AÃ§Ãµes de Dividendos */}
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-emerald-400" />
-                <h2 className="text-base font-bold text-foreground">🏆 Top 3 Ações de Dividendos do Dia</h2>
+                <h2 className="text-base font-bold text-foreground">ðŸ† Top 3 AÃ§Ãµes de Dividendos do Dia</h2>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-300">
                   GRAHAM & BAZIN
                 </span>
@@ -586,16 +619,16 @@ function B3DividendosPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {top3Acoes.map((a, i) => renderCard(a, i, coresAcoes, "acao"))}
                 {top3Acoes.length === 0 && (
-                  <p className="col-span-3 text-xs text-muted-foreground py-4 text-center">Carregando dados de ações...</p>
+                  <p className="col-span-3 text-xs text-muted-foreground py-4 text-center">Carregando dados de aÃ§Ãµes...</p>
                 )}
               </div>
             </div>
 
-            {/* Top 3 Fundos Imobiliários */}
+            {/* Top 3 Fundos ImobiliÃ¡rios */}
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <Building2 className="h-5 w-5 text-purple-400" />
-                <h2 className="text-base font-bold text-foreground">🏢 Top 3 Fundos Imobiliários (FIIs) do Dia</h2>
+                <h2 className="text-base font-bold text-foreground">ðŸ¢ Top 3 Fundos ImobiliÃ¡rios (FIIs) do Dia</h2>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-500/30 text-purple-300">
                   RENDA PASSIVA
                 </span>
@@ -629,7 +662,7 @@ function B3DividendosPage() {
           <div className="mt-1.5 text-xl font-bold font-mono text-foreground">
             {selicInfo.rate.toFixed(2)}% <span className="text-xs font-normal text-muted-foreground">a.a.</span>
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground">Taxa básica da economia brasileira</div>
+          <div className="mt-1 text-[11px] text-muted-foreground">Taxa bÃ¡sica da economia brasileira</div>
         </div>
 
         <div className="rounded-xl border border-border/50 bg-card/60 p-3.5">
@@ -644,7 +677,7 @@ function B3DividendosPage() {
           <div className="mt-1.5 text-xl font-bold font-mono text-foreground">
             {(selicInfo.rate - 0.10).toFixed(2)}% <span className="text-xs font-normal text-muted-foreground">a.a.</span>
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground">Rendimento referência da Renda Fixa</div>
+          <div className="mt-1 text-[11px] text-muted-foreground">Rendimento referÃªncia da Renda Fixa</div>
         </div>
 
         <div className="rounded-xl border border-border/50 bg-card/60 p-3.5">
@@ -679,11 +712,11 @@ function B3DividendosPage() {
                 </span>
               </>
             ) : (
-              <span className="text-muted-foreground text-base font-normal">—</span>
+              <span className="text-muted-foreground text-base font-normal">â€”</span>
             )}
           </div>
           <div className="mt-1 text-[11px] text-muted-foreground">
-            {ibovQuote ? `Índice principal de Ações B3 (${new Date(ibovQuote.updatedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })})` : "Índice principal de Ações B3"}
+            {ibovQuote ? `Ãndice principal de AÃ§Ãµes B3 (${new Date(ibovQuote.updatedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })})` : "Ãndice principal de AÃ§Ãµes B3"}
           </div>
         </div>
 
@@ -691,19 +724,19 @@ function B3DividendosPage() {
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-mono text-muted-foreground">IFIX (FIIs)</span>
             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-muted/40 text-muted-foreground border border-border/40">
-              INDISPONÍVEL
+              INDISPONÃVEL
             </span>
           </div>
           <div className="mt-1.5 text-xl font-bold font-mono text-foreground text-muted-foreground">
-            —
+            â€”
           </div>
-          <div className="mt-1 text-[11px] text-muted-foreground">Sem fonte gratuita confiável</div>
+          <div className="mt-1 text-[11px] text-muted-foreground">Sem fonte gratuita confiÃ¡vel</div>
         </div>
       </div>
 
-      {/* SHOWCASE INSTITUCIONAL: TOP 5 AÇÕES & TOP 5 FIIS (Padrão Radar Cripto) */}
+      {/* SHOWCASE INSTITUCIONAL: TOP 5 AÃ‡Ã•ES & TOP 5 FIIS (PadrÃ£o Radar Cripto) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* TOP 5 AÇÕES */}
+        {/* TOP 5 AÃ‡Ã•ES */}
         <div className="rounded-2xl border border-emerald-500/25 bg-gradient-to-b from-emerald-950/20 via-card to-card p-5 shadow-lg space-y-4">
           <div className="flex items-center justify-between border-b border-border/40 pb-3">
             <div className="flex items-center gap-2.5">
@@ -712,18 +745,18 @@ function B3DividendosPage() {
               </span>
               <div>
                 <h3 className="text-sm font-bold text-foreground uppercase tracking-wide font-mono flex items-center gap-2">
-                  Top 5 Ações Institucionais B3
+                  Top 5 AÃ§Ãµes Institucionais B3
                   <span className="rounded bg-emerald-500/20 px-2 py-0.2 text-[10px] text-emerald-400 font-bold border border-emerald-500/30">
                     GRAHAM & BAZIN
                   </span>
                 </h3>
                 <p className="text-[11px] text-muted-foreground">
-                  Líderes em margem de segurança, setores perenes e geração de caixa
+                  LÃ­deres em margem de seguranÃ§a, setores perenes e geraÃ§Ã£o de caixa
                 </p>
               </div>
             </div>
           </div>
-          {/* AVISO ÂMBAR DE FUNDAMENTOS DESATUALIZADOS */}
+          {/* AVISO Ã‚MBAR DE FUNDAMENTOS DESATUALIZADOS */}
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-300 flex items-center gap-2">
             <TriangleAlert className="h-4 w-4 shrink-0 text-amber-400" />
             <span>Fundamentos desatualizados (base: 2024 ou desconhecida). Confira em fonte oficial antes de decidir.</span>
@@ -784,7 +817,7 @@ function B3DividendosPage() {
           </div>
         </div>
 
-        {/* TOP 5 FUNDOS IMOBILIÁRIOS (FIIS) */}
+        {/* TOP 5 FUNDOS IMOBILIÃRIOS (FIIS) */}
         <div className="rounded-2xl border border-purple-500/25 bg-gradient-to-b from-purple-950/20 via-card to-card p-5 shadow-lg space-y-4">
           <div className="flex items-center justify-between border-b border-border/40 pb-3">
             <div className="flex items-center gap-2.5">
@@ -793,18 +826,18 @@ function B3DividendosPage() {
               </span>
               <div>
                 <h3 className="text-sm font-bold text-foreground uppercase tracking-wide font-mono flex items-center gap-2">
-                  Top 5 Fundos Imobiliários (FIIs)
+                  Top 5 Fundos ImobiliÃ¡rios (FIIs)
                   <span className="rounded bg-purple-500/20 px-2 py-0.2 text-[10px] text-purple-400 font-bold border border-purple-500/30">
                     RENDA PASSIVA
                   </span>
                 </h3>
                 <p className="text-[11px] text-muted-foreground">
-                  Maior fluxo de proventos mensais isentos e cotação descontada (P/VP)
+                  Maior fluxo de proventos mensais isentos e cotaÃ§Ã£o descontada (P/VP)
                 </p>
               </div>
             </div>
           </div>
-          {/* AVISO ÂMBAR DE FUNDAMENTOS DESATUALIZADOS */}
+          {/* AVISO Ã‚MBAR DE FUNDAMENTOS DESATUALIZADOS */}
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-300 flex items-center gap-2">
             <TriangleAlert className="h-4 w-4 shrink-0 text-amber-400" />
             <span>Fundamentos desatualizados (base: 2024 ou desconhecida). Confira em fonte oficial antes de decidir.</span>
@@ -865,7 +898,7 @@ function B3DividendosPage() {
       </div>
 
       {/* =====================================================
-          RECOMENDAÇÃO DE ALOCAÇÃO POR PERFIL DE RISCO
+          RECOMENDAÃ‡ÃƒO DE ALOCAÃ‡ÃƒO POR PERFIL DE RISCO
           ===================================================== */}
       <div className="rounded-2xl border border-blue-500/25 bg-gradient-to-b from-blue-950/20 via-card to-card p-5 shadow-lg space-y-4">
         <div className="flex items-center gap-2.5 border-b border-border/40 pb-3">
@@ -874,7 +907,7 @@ function B3DividendosPage() {
           </span>
           <div>
             <h3 className="text-sm font-bold text-foreground uppercase tracking-wide font-mono flex items-center gap-2">
-              Recomendação de Alocação
+              RecomendaÃ§Ã£o de AlocaÃ§Ã£o
               <span className="rounded bg-blue-500/20 px-2 py-0.5 text-[10px] text-blue-400 font-bold border border-blue-500/30">
                 POR PERFIL
               </span>
@@ -910,9 +943,9 @@ function B3DividendosPage() {
               onChange={(e) => setPerfilRisco(e.target.value as PerfilRisco)}
               className="h-9 w-44 rounded-lg border border-border/60 bg-background/80 px-3 text-sm font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-blue-500/50"
             >
-              <option value="conservador">🛡️ Conservador (score ≥ 65)</option>
-              <option value="moderado">⚖️ Moderado (score 45–64)</option>
-              <option value="alto_risco">🚀 Alto Risco (score &lt; 45)</option>
+              <option value="conservador">ðŸ›¡ï¸ Conservador (score â‰¥ 65)</option>
+              <option value="moderado">âš–ï¸ Moderado (score 45â€“64)</option>
+              <option value="alto_risco">ðŸš€ Alto Risco (score &lt; 45)</option>
             </select>
           </div>
           <Button
@@ -921,7 +954,7 @@ function B3DividendosPage() {
             className="h-9 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs px-4 gap-2"
           >
             <Sparkles className="h-4 w-4" />
-            Calcular Alocação
+            Calcular AlocaÃ§Ã£o
           </Button>
           {alocacoes.length > 0 && (
             <Button
@@ -979,7 +1012,7 @@ function B3DividendosPage() {
                         R$ {a.valorBrl.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono text-foreground">
-                        {cotas > 0 ? `${cotas}x` : "—"}
+                        {cotas > 0 ? `${cotas}x` : "â€”"}
                         {a.precoAtual > 0 && (
                           <div className="text-[10px] text-muted-foreground">@ R$ {a.precoAtual.toFixed(2)}</div>
                         )}
@@ -1034,7 +1067,7 @@ function B3DividendosPage() {
               className="text-xs h-8 gap-1"
             >
               <DollarSign className="h-3 w-3" />
-              Vacas Leiteiras (DY ≥ 6%)
+              Vacas Leiteiras (DY â‰¥ 6%)
             </Button>
             <Button
               variant={selectedFilter === "FIIS" ? "default" : "outline"}
@@ -1043,7 +1076,7 @@ function B3DividendosPage() {
               className="text-xs h-8 gap-1"
             >
               <Building2 className="h-3 w-3" />
-              FIIs (Imobiliário)
+              FIIs (ImobiliÃ¡rio)
             </Button>
             <Button
               variant={selectedFilter === "BEST" ? "default" : "outline"}
@@ -1096,14 +1129,14 @@ function B3DividendosPage() {
             <tr>
               <th className="py-3 px-4">Ticker / Empresa</th>
               <th className="py-3 px-4">Setor</th>
-              <th className="py-3 px-4 text-right">Preço Atual</th>
+              <th className="py-3 px-4 text-right">PreÃ§o Atual</th>
               <th className="py-3 px-4 text-right">DY 12M</th>
-              <th className="py-3 px-4 text-right">Preço Graham</th>
+              <th className="py-3 px-4 text-right">PreÃ§o Graham</th>
               <th className="py-3 px-4 text-right">Teto Bazin (6%)</th>
               <th className="py-3 px-4 text-right">P/L & P/VP</th>
               <th className="py-3 px-4 text-center">Score B3</th>
               <th className="py-3 px-4 text-center">Sinal</th>
-              <th className="py-3 px-4 text-right">Ação</th>
+              <th className="py-3 px-4 text-right">AÃ§Ã£o</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
@@ -1123,13 +1156,13 @@ function B3DividendosPage() {
                               FII
                             </span>
                           )}
-                          {asset.is_best_sector && asset.category === "AÇÃO" && (
+                          {asset.is_best_sector && asset.category === "AÃ‡ÃƒO" && (
                             <span className="rounded bg-emerald-500/10 px-1 py-0.2 text-[9px] font-bold text-emerald-400 border border-emerald-500/20" title="Setor Perene BEST (Luiz Barsi)">
                               BEST
                             </span>
                           )}
                           {asset.is_custom && (
-                            <span className="rounded bg-amber-500/10 px-1 py-0.2 text-[9px] font-bold text-amber-400 border border-amber-500/20" title="Ativo adicionado por você">
+                            <span className="rounded bg-amber-500/10 px-1 py-0.2 text-[9px] font-bold text-amber-400 border border-amber-500/20" title="Ativo adicionado por vocÃª">
                               MEU ATIVO
                             </span>
                           )}
@@ -1153,19 +1186,19 @@ function B3DividendosPage() {
                           {asset.change_24h >= 0 ? `+${asset.change_24h}%` : `${asset.change_24h}%`}
                         </span>
                         <span className="block text-[9px] text-muted-foreground">
-                          cotação de {new Date(auditedQuotes[asset.ticker]?.updatedAt || "").toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                          cotaÃ§Ã£o de {new Date(auditedQuotes[asset.ticker]?.updatedAt || "").toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
                         </span>
                         <span className={`inline-block px-1 rounded text-[8px] font-bold ${
                           auditedQuotes[asset.ticker]?.marketState === "OPEN"
                             ? "bg-emerald-500/15 text-emerald-400"
                             : "bg-zinc-500/20 text-zinc-400"
                         }`}>
-                          {auditedQuotes[asset.ticker]?.marketState === "OPEN" ? "🟢 PREGÃO ABERTO" : "🔴 PREGÃO FECHADO"}
+                          {auditedQuotes[asset.ticker]?.marketState === "OPEN" ? "ðŸŸ¢ PREGÃƒO ABERTO" : "ðŸ”´ PREGÃƒO FECHADO"}
                         </span>
                       </div>
                     ) : (
                       <span className="inline-block mt-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-400 px-1 py-0.5 text-[9px] font-bold font-mono">
-                        OFFLINE / ESTIMADO (valor fixo de referência)
+                        OFFLINE / ESTIMADO (valor fixo de referÃªncia)
                       </span>
                     )}
                   </td>
@@ -1190,7 +1223,7 @@ function B3DividendosPage() {
                             isGrahamDiscount ? "text-emerald-400" : "text-muted-foreground"
                           }`}
                         >
-                          {isGrahamDiscount ? `+${asset.graham_upside}% margem` : "Preço justo atingido"}
+                          {isGrahamDiscount ? `+${asset.graham_upside}% margem` : "PreÃ§o justo atingido"}
                         </span>
                       </>
                     ) : (
@@ -1254,7 +1287,7 @@ function B3DividendosPage() {
                         onClick={() => handleOpenDossier(asset)}
                         className="h-8 text-xs bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 gap-1"
                       >
-                        Dossiê & Comprar
+                        DossiÃª & Comprar
                       </Button>
                       {asset.is_custom && (
                         <button
@@ -1289,17 +1322,17 @@ function B3DividendosPage() {
               <X className="h-5 w-5" />
             </button>
 
-            {/* Cabeçalho do Modal */}
+            {/* CabeÃ§alho do Modal */}
             <div className="flex items-center gap-3 border-b border-border/40 pb-4">
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 <Search className="h-5 w-5" />
               </span>
               <div>
                 <h3 className="text-lg font-bold text-foreground">
-                  Procurar Ação ou FII na Bolsa B3
+                  Procurar AÃ§Ã£o ou FII na Bolsa B3
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  Comece a digitar e o sistema encontra a ação na hora para puxar para sua lista
+                  Comece a digitar e o sistema encontra a aÃ§Ã£o na hora para puxar para sua lista
                 </p>
               </div>
             </div>
@@ -1327,7 +1360,7 @@ function B3DividendosPage() {
               </div>
             </div>
 
-            {/* Lista de Sugestões Instantâneas */}
+            {/* Lista de SugestÃµes InstantÃ¢neas */}
             <div className="mt-3 max-h-80 overflow-y-auto divide-y divide-border/30 rounded-xl border border-border/60 bg-muted/20">
               {universeSuggestions.map((item) => (
                 <button
@@ -1347,7 +1380,7 @@ function B3DividendosPage() {
                         <span className="rounded bg-muted px-1.5 py-0.2 text-[9px] font-mono text-muted-foreground">
                           {item.category}
                         </span>
-                        {item.is_best_sector && item.category === "AÇÃO" && (
+                        {item.is_best_sector && item.category === "AÃ‡ÃƒO" && (
                           <span className="rounded bg-emerald-500/15 px-1.5 py-0.2 text-[9px] font-bold text-emerald-400">
                             BEST
                           </span>
@@ -1379,7 +1412,7 @@ function B3DividendosPage() {
               {brapiSearchResults.length > 0 && (
                 <div className="bg-emerald-500/10 px-3 py-1.5 text-[11px] font-bold text-emerald-400 flex items-center justify-between">
                   <span>Outros ativos na B3 (BRAPI em tempo real)</span>
-                  {isSearchingBrapi && <span className="text-[10px] animate-pulse">Consultando pregão...</span>}
+                  {isSearchingBrapi && <span className="text-[10px] animate-pulse">Consultando pregÃ£o...</span>}
                 </div>
               )}
               {brapiSearchResults.map((item) => (
@@ -1398,7 +1431,7 @@ function B3DividendosPage() {
                           {item.stock}
                         </span>
                         <span className="rounded bg-muted px-1.5 py-0.2 text-[9px] font-mono text-muted-foreground uppercase">
-                          {item.type === "fund" ? "FII" : "AÇÃO"}
+                          {item.type === "fund" ? "FII" : "AÃ‡ÃƒO"}
                         </span>
                         <span className="rounded bg-emerald-500/15 px-1.5 py-0.2 text-[9px] font-bold text-emerald-400">
                           BRAPI
@@ -1424,10 +1457,10 @@ function B3DividendosPage() {
               {universeSuggestions.length === 0 && brapiSearchResults.length === 0 && universeQuery.trim().length > 0 && (
                 <div className="p-6 text-center">
                   <div className="text-xs text-muted-foreground">
-                    Nenhuma ação encontrada para "<strong>{universeQuery.toUpperCase()}</strong>".
+                    Nenhuma aÃ§Ã£o encontrada para "<strong>{universeQuery.toUpperCase()}</strong>".
                   </div>
                   <div className="mt-1 text-[11px] text-muted-foreground/70">
-                    Tente digitar o código da ação ou fundo (ex: SMFT3, CMIG3, MXRF11, PETR4)
+                    Tente digitar o cÃ³digo da aÃ§Ã£o ou fundo (ex: SMFT3, CMIG3, MXRF11, PETR4)
                   </div>
                 </div>
               )}
@@ -1435,7 +1468,7 @@ function B3DividendosPage() {
               {universeSuggestions.length === 0 && brapiSearchResults.length === 0 && !universeQuery.trim() && (
                 <div className="p-6 text-center text-xs text-muted-foreground">
                   <SearchCheck className="mx-auto h-8 w-8 text-emerald-400/60 mb-2" />
-                  Digite qualquer código de ação ou FII da B3 para puxar direto do pregão via BRAPI.
+                  Digite qualquer cÃ³digo de aÃ§Ã£o ou FII da B3 para puxar direto do pregÃ£o via BRAPI.
                 </div>
               )}
             </div>
@@ -1443,7 +1476,7 @@ function B3DividendosPage() {
         </div>
       )}
 
-      {/* MODAL DE DOSSIÊ FUNDAMENTALISTA COMPLETO COM PRÓS E CONTRAS INSTITUCIONAIS */}
+      {/* MODAL DE DOSSIÃŠ FUNDAMENTALISTA COMPLETO COM PRÃ“S E CONTRAS INSTITUCIONAIS */}
       {selectedAsset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
           <div className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
@@ -1455,7 +1488,7 @@ function B3DividendosPage() {
               <X className="h-5 w-5" />
             </button>
 
-            {/* Cabeçalho do Dossiê */}
+            {/* CabeÃ§alho do DossiÃª */}
             <div className="flex items-start gap-3 border-b border-border/40 pb-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold font-mono text-base">
                 {selectedAsset.ticker.slice(0, 4)}
@@ -1470,17 +1503,17 @@ function B3DividendosPage() {
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   <span>Setor: <strong className="text-foreground">{selectedAsset.sector}</strong></span>
-                  <span>•</span>
-                  <span>Cotação: <strong className="font-mono text-emerald-400">R$ {selectedAsset.current_price.toFixed(2)}</strong> {auditedQuotes[selectedAsset.ticker] ? (
+                  <span>â€¢</span>
+                  <span>CotaÃ§Ã£o: <strong className="font-mono text-emerald-400">R$ {selectedAsset.current_price.toFixed(2)}</strong> {auditedQuotes[selectedAsset.ticker] ? (
                     <span className="text-[10px] text-muted-foreground font-mono ml-1">
-                      (cotação de {new Date(auditedQuotes[selectedAsset.ticker]?.updatedAt || "").toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} • {auditedQuotes[selectedAsset.ticker]?.marketState === "OPEN" ? "🟢 Aberto" : "🔴 Fechado"})
+                      (cotaÃ§Ã£o de {new Date(auditedQuotes[selectedAsset.ticker]?.updatedAt || "").toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} â€¢ {auditedQuotes[selectedAsset.ticker]?.marketState === "OPEN" ? "ðŸŸ¢ Aberto" : "ðŸ”´ Fechado"})
                     </span>
                   ) : (
                     <span className="rounded bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-bold px-1.5 py-0.5 ml-1">
-                      OFFLINE / ESTIMADO (valor fixo de referência)
+                      OFFLINE / ESTIMADO (valor fixo de referÃªncia)
                     </span>
                   )}</span>
-                  <span>•</span>
+                  <span>â€¢</span>
                   <span>DY 12M: <strong className="font-mono text-emerald-400">{selectedAsset.dividend_yield.toFixed(1)}%</strong></span>
                 </div>
               </div>
@@ -1496,11 +1529,11 @@ function B3DividendosPage() {
               </div>
             )}
 
-            {/* SELO DE AUDITORIA E CONFERÊNCIA COM O MERCADO EM TEMPO REAL */}
+            {/* SELO DE AUDITORIA E CONFERÃŠNCIA COM O MERCADO EM TEMPO REAL */}
             <div className="mt-3 flex flex-wrap items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 text-xs gap-2">
               <span className="flex items-center gap-1.5 font-mono text-emerald-400 font-semibold text-[11px]">
                 <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-                DADOS AUDITADOS COM PREGÃO OFICIAL DA B3 & STATUS INVEST
+                DADOS AUDITADOS COM PREGÃƒO OFICIAL DA B3 & STATUS INVEST
               </span>
               <a
                 href={`https://statusinvest.com.br/${selectedAsset.category === "FII" ? "fundos-imobiliarios" : "acoes"}/${selectedAsset.ticker.toLowerCase()}`}
@@ -1555,7 +1588,7 @@ function B3DividendosPage() {
                     <div className="text-xs space-y-1">
                       <div className="flex items-center gap-2 font-mono font-bold tracking-wider uppercase">
                         <span>Sinal: {signal}</span>
-                        <span>•</span>
+                        <span>â€¢</span>
                         <span>Score Quantitativo: {score}/100</span>
                       </div>
                       <p className="text-foreground/90 font-normal leading-relaxed">
@@ -1564,11 +1597,11 @@ function B3DividendosPage() {
                     </div>
                   </div>
 
-                  {/* Métricas Graham e Bazin / Valor Patrimonial para FIIs */}
+                  {/* MÃ©tricas Graham e Bazin / Valor Patrimonial para FIIs */}
                   <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
                       <div className="text-[10px] font-mono text-muted-foreground uppercase">
-                        {selectedAsset.category === "FII" ? "VALOR PATRIMONIAL (VP)" : "PREÇO JUSTO GRAHAM"}
+                        {selectedAsset.category === "FII" ? "VALOR PATRIMONIAL (VP)" : "PREÃ‡O JUSTO GRAHAM"}
                       </div>
                       <div className="mt-1 text-sm font-bold font-mono text-foreground">
                         {selectedAsset.category === "FII"
@@ -1582,7 +1615,7 @@ function B3DividendosPage() {
                           selectedAsset.pvp <= 1.0 ? (
                             <span className="text-emerald-400">P/VP {selectedAsset.pvp.toFixed(2)}x (desconto)</span>
                           ) : (
-                            <span className="text-amber-400">P/VP {selectedAsset.pvp.toFixed(2)}x (ágio)</span>
+                            <span className="text-amber-400">P/VP {selectedAsset.pvp.toFixed(2)}x (Ã¡gio)</span>
                           )
                         ) : grahamUpside > 0 ? (
                           <span className="text-emerald-400">+{grahamUpside}% de margem</span>
@@ -1593,7 +1626,7 @@ function B3DividendosPage() {
                     </div>
 
                     <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
-                      <div className="text-[10px] font-mono text-muted-foreground uppercase">PREÇO TETO BAZIN</div>
+                      <div className="text-[10px] font-mono text-muted-foreground uppercase">PREÃ‡O TETO BAZIN</div>
                       <div className="mt-1 text-sm font-bold font-mono text-foreground">
                         R$ {bazinPrice.toFixed(2)}
                       </div>
@@ -1608,7 +1641,7 @@ function B3DividendosPage() {
 
                     <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
                       <div className="text-[10px] font-mono text-muted-foreground uppercase">
-                        {selectedAsset.category === "FII" ? "P/VP & DY MÊS" : "P/L & P/VP"}
+                        {selectedAsset.category === "FII" ? "P/VP & DY MÃŠS" : "P/L & P/VP"}
                       </div>
                       <div className="mt-1 text-sm font-bold font-mono text-foreground">
                         {selectedAsset.category === "FII"
@@ -1616,13 +1649,13 @@ function B3DividendosPage() {
                           : `${selectedAsset.pl > 0 ? `${selectedAsset.pl.toFixed(1)}x` : "-"} / ${selectedAsset.pvp.toFixed(2)}x`}
                       </div>
                       <div className="text-[10px] text-muted-foreground">
-                        {selectedAsset.category === "FII" ? "Múltiplos imobiliários" : "Múltiplos de valor"}
+                        {selectedAsset.category === "FII" ? "MÃºltiplos imobiliÃ¡rios" : "MÃºltiplos de valor"}
                       </div>
                     </div>
 
                     <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
                       <div className="text-[10px] font-mono text-muted-foreground uppercase">
-                        {selectedAsset.category === "FII" ? "PROVENTO 12M / COTA" : "ROE & MARGEM LÍQ."}
+                        {selectedAsset.category === "FII" ? "PROVENTO 12M / COTA" : "ROE & MARGEM LÃQ."}
                       </div>
                       <div className="mt-1 text-sm font-bold font-mono text-foreground">
                         {selectedAsset.category === "FII"
@@ -1630,18 +1663,18 @@ function B3DividendosPage() {
                           : `${selectedAsset.roe.toFixed(1)}% / ${selectedAsset.margem_liquida.toFixed(1)}%`}
                       </div>
                       <div className="text-[10px] text-muted-foreground">
-                        {selectedAsset.category === "FII" ? "Rendimento acumulado" : "Rentabilidade líquida"}
+                        {selectedAsset.category === "FII" ? "Rendimento acumulado" : "Rentabilidade lÃ­quida"}
                       </div>
                     </div>
                   </div>
 
-                  {/* SEÇÕES DE PRÓS E CONTRAS DETALHADAS */}
+                  {/* SEÃ‡Ã•ES DE PRÃ“S E CONTRAS DETALHADAS */}
                   <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {/* PONTOS POSITIVOS / PRÓS */}
+                    {/* PONTOS POSITIVOS / PRÃ“S */}
                     <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
                       <h4 className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-bold flex items-center gap-1.5">
                         <ThumbsUp className="h-4 w-4" />
-                        O que joga a favor (Prós):
+                        O que joga a favor (PrÃ³s):
                       </h4>
                       <ul className="mt-2.5 space-y-2 text-xs text-foreground/90">
                         {pros.length > 0 ? (
@@ -1663,7 +1696,7 @@ function B3DividendosPage() {
                     <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-4">
                       <h4 className="text-xs font-mono uppercase tracking-wider text-rose-400 font-bold flex items-center gap-1.5">
                         <ThumbsDown className="h-4 w-4" />
-                        Por que há cautela / Alertas (Contras):
+                        Por que hÃ¡ cautela / Alertas (Contras):
                       </h4>
                       <ul className="mt-2.5 space-y-2 text-xs text-foreground/90">
                         {cons.length > 0 ? (
@@ -1675,7 +1708,7 @@ function B3DividendosPage() {
                           ))
                         ) : (
                           <li className="text-emerald-400 font-semibold text-[11px]">
-                            Nenhum ponto grave de risco ou sobrepreço identificado.
+                            Nenhum ponto grave de risco ou sobrepreÃ§o identificado.
                           </li>
                         )}
                       </ul>
@@ -1687,7 +1720,7 @@ function B3DividendosPage() {
 
             {/* Link para conferir no RI / Status Invest */}
             <div className="mt-3 flex items-center gap-2 pt-2 border-t border-border/40 text-[11px] text-muted-foreground">
-              <span>Conferir balanço e RI oficial de {selectedAsset.ticker}:</span>
+              <span>Conferir balanÃ§o e RI oficial de {selectedAsset.ticker}:</span>
               <a
                 href={`https://statusinvest.com.br/${selectedAsset.category === "FII" ? "fundos-imobiliarios" : "acoes"}/${selectedAsset.ticker.toLowerCase()}`}
                 target="_blank"
@@ -1698,7 +1731,7 @@ function B3DividendosPage() {
               </a>
             </div>
 
-            {/* Formulário de Registro de Compra na Carteira */}
+            {/* FormulÃ¡rio de Registro de Compra na Carteira */}
             <form onSubmit={handleAddPurchase} className="mt-5 rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-4">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-mono uppercase tracking-wider text-primary font-bold flex items-center gap-1.5">
@@ -1706,14 +1739,14 @@ function B3DividendosPage() {
                   Registrar Compra na Carteira (R$)
                 </h4>
                 <span className="text-[10px] font-mono text-muted-foreground">
-                  Sincronização em Nuvem Automática
+                  SincronizaÃ§Ã£o em Nuvem AutomÃ¡tica
                 </span>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="text-[11px] text-muted-foreground font-medium block mb-1">
-                    Quantidade de Cotas/Ações
+                    Quantidade de Cotas/AÃ§Ãµes
                   </label>
                   <input
                     type="number"
@@ -1728,7 +1761,7 @@ function B3DividendosPage() {
 
                 <div>
                   <label className="text-[11px] text-muted-foreground font-medium block mb-1">
-                    Preço Unitário Pago (R$)
+                    PreÃ§o UnitÃ¡rio Pago (R$)
                   </label>
                   <input
                     type="number"
@@ -1757,7 +1790,7 @@ function B3DividendosPage() {
 
               <div className="flex items-center justify-between pt-2">
                 <div className="text-xs text-muted-foreground">
-                  Total da operação:{" "}
+                  Total da operaÃ§Ã£o:{" "}
                   <strong className="font-mono text-foreground text-sm">
                     R$ {((parseFloat(buyAmount) || 0) * (parseFloat(buyPrice) || 0)).toFixed(2)}
                   </strong>
@@ -1777,7 +1810,7 @@ function B3DividendosPage() {
         </div>
       )}
 
-      {/* MODAL INSTITUCIONAL DE AUDITORIA & VALIDAÇÃO DE COTAÇÕES (B3 & STATUS INVEST) */}
+      {/* MODAL INSTITUCIONAL DE AUDITORIA & VALIDAÃ‡ÃƒO DE COTAÃ‡Ã•ES (B3 & STATUS INVEST) */}
       {isValidatorModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
           <div className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-5">
@@ -1789,7 +1822,7 @@ function B3DividendosPage() {
               <X className="h-5 w-5" />
             </button>
 
-            {/* Cabeçalho */}
+            {/* CabeÃ§alho */}
             <div className="flex items-start gap-3 border-b border-border/40 pb-4">
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold font-mono">
                 <ShieldCheck className="h-6 w-6 text-emerald-400" />
@@ -1797,14 +1830,14 @@ function B3DividendosPage() {
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <h3 className="text-xl font-bold text-foreground">
-                    Auditor & Validador de Integridade de Cotações
+                    Auditor & Validador de Integridade de CotaÃ§Ãµes
                   </h3>
                   <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-mono text-emerald-400 font-bold border border-emerald-500/20">
                     B3 & STATUS INVEST
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Módulo de auditoria independente. Confere cada ativo do portal com os dados oficiais de pregão e fontes de mercado (Status Invest / B3), garantindo conformidade nos preços justos de Graham e Bazin.
+                  MÃ³dulo de auditoria independente. Confere cada ativo do portal com os dados oficiais de pregÃ£o e fontes de mercado (Status Invest / B3), garantindo conformidade nos preÃ§os justos de Graham e Bazin.
                 </p>
               </div>
             </div>
@@ -1824,12 +1857,12 @@ function B3DividendosPage() {
                   100% Sincronizado
                 </div>
                 <div className="text-[11px] text-muted-foreground">
-                  {lastAuditTime ? `Última validação: ${lastAuditTime}` : "Paridade com pregão recente"}
+                  {lastAuditTime ? `Ãšltima validaÃ§Ã£o: ${lastAuditTime}` : "Paridade com pregÃ£o recente"}
                 </div>
               </div>
 
               <div className="rounded-xl border border-border/60 bg-muted/20 p-3.5 flex flex-col justify-between">
-                <div className="text-[10px] font-mono text-muted-foreground uppercase">Ação de Auditoria</div>
+                <div className="text-[10px] font-mono text-muted-foreground uppercase">AÃ§Ã£o de Auditoria</div>
                 <Button
                   onClick={handleRunAuditor}
                   disabled={isAuditing}
@@ -1841,14 +1874,14 @@ function B3DividendosPage() {
               </div>
             </div>
 
-            {/* Tabela de Conferência e Auditoria Linha por Linha */}
+            {/* Tabela de ConferÃªncia e Auditoria Linha por Linha */}
             <div className="overflow-x-auto rounded-xl border border-border bg-background">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-border bg-muted/40 font-mono text-[11px] uppercase text-muted-foreground">
                   <tr>
                     <th className="py-2.5 px-3">Ticker / Ativo</th>
-                    <th className="py-2.5 px-3 text-right">Preço no Portal</th>
-                    <th className="py-2.5 px-3 text-right">Cotação B3 Oficial</th>
+                    <th className="py-2.5 px-3 text-right">PreÃ§o no Portal</th>
+                    <th className="py-2.5 px-3 text-right">CotaÃ§Ã£o B3 Oficial</th>
                     <th className="py-2.5 px-3 text-right">Var. 24h</th>
                     <th className="py-2.5 px-3 text-center">Status</th>
                     <th className="py-2.5 px-3 text-right">Fonte Externa</th>
@@ -1916,3 +1949,4 @@ function B3DividendosPage() {
     </div>
   );
 }
+

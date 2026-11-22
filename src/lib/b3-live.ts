@@ -130,4 +130,110 @@ export function useLiveIbovQuote() {
   };
 }
 
-export default { fetchYahooFinanceQuotes, useLiveB3Prices, useLiveIbovQuote };
+// ----------------------------------------------------------------
+// HOOK DE FUNDAMENTOS AO VIVO — Yahoo Finance v8 chart endpoint
+// Retorna: P/L, LPA (EPS), VPA estimado, DY 12M, e data de atualização
+// para recalcular Graham, Bazin e os scores sem depender dos dados estáticos.
+// ----------------------------------------------------------------
+
+export interface B3FundamentalsLive {
+  symbol: string;
+  /** P/L (trailingPE) */
+  pl: number | null;
+  /** LPA — Lucro por Ação (trailingEps) */
+  lpa: number | null;
+  /** VPA — Valor Patrimonial por Ação (bookValue) */
+  vpa: number | null;
+  /** DY 12 meses em % (trailingAnnualDividendYield * 100) */
+  dividend_yield: number | null;
+  /** Dividendo total 12M em R$ por ação */
+  dividend_12m: number | null;
+  /** ROE estimado (trailingEps / bookValue * 100) */
+  roe: number | null;
+  /** Data base dos fundamentos (ISO string) */
+  fundamentals_as_of: string;
+}
+
+/**
+ * Busca fundamentos em tempo real para uma lista de símbolos B3 via Yahoo Finance.
+ * Usa o endpoint v8/finance/chart que devolve price + fundamentals em um só request.
+ * Os símbolos devem estar no formato "PETR4.SA".
+ */
+export async function fetchYahooFundamentals(
+  symbols: string[]
+): Promise<Map<string, B3FundamentalsLive>> {
+  const result = new Map<string, B3FundamentalsLive>();
+  if (symbols.length === 0) return result;
+
+  // Yahoo Finance aceita múltiplos símbolos no endpoint v7/finance/quote
+  // que inclui os campos fundamentalistas na mesma chamada das cotações
+  const endpoint = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${symbols.join(",")}&fields=trailingPE,trailingEps,bookValue,trailingAnnualDividendYield,trailingAnnualDividendRate,regularMarketPrice`;
+
+  try {
+    const resp = await fetch(endpoint);
+    if (!resp.ok) return result;
+
+    const json = await resp.json();
+    const results: any[] = json?.quoteResponse?.result ?? [];
+
+    for (const r of results) {
+      const symbolRaw = r?.symbol as string | undefined;
+      if (!symbolRaw) continue;
+
+      const cleanSymbol = symbolRaw.replace(/\.SA$/i, "").toUpperCase();
+      const price: number = Number(r.regularMarketPrice) || 0;
+
+      const lpa = r.trailingEps != null ? Number(r.trailingEps) : null;
+      const vpa = r.bookValue != null ? Number(r.bookValue) : null;
+      const pl = r.trailingPE != null ? Number(r.trailingPE) : (lpa && lpa > 0 && price > 0 ? Number((price / lpa).toFixed(1)) : null);
+      const dyRaw = r.trailingAnnualDividendYield != null ? Number(r.trailingAnnualDividendYield) : null;
+      const div12mRaw = r.trailingAnnualDividendRate != null ? Number(r.trailingAnnualDividendRate) : null;
+
+      // DY em % (Yahoo entrega como decimal, ex: 0.075 → 7.5%)
+      const dividend_yield = dyRaw != null ? Number((dyRaw * 100).toFixed(2)) : null;
+      const dividend_12m = div12mRaw != null ? Number(div12mRaw.toFixed(4)) : null;
+
+      // ROE estimado: LPA / VPA * 100
+      const roe = lpa != null && vpa != null && vpa > 0
+        ? Number(((lpa / vpa) * 100).toFixed(1))
+        : null;
+
+      result.set(cleanSymbol, {
+        symbol: cleanSymbol,
+        pl,
+        lpa,
+        vpa,
+        dividend_yield,
+        dividend_12m,
+        roe,
+        fundamentals_as_of: new Date().toISOString().slice(0, 10),
+      });
+    }
+  } catch {
+    // falha silenciosa — sistema usa dados estáticos como fallback
+  }
+
+  return result;
+}
+
+/**
+ * Hook React-Query que busca fundamentos ao vivo para os ativos B3.
+ * Atualiza a cada 6 horas (fundamentos mudam pouco ao longo do dia).
+ */
+export function useLiveB3Fundamentals(symbols: string[]) {
+  const query = useQuery({
+    queryKey: ["b3_fundamentals", [...symbols].sort()],
+    queryFn: () => fetchYahooFundamentals(symbols),
+    refetchInterval: 6 * 60 * 60 * 1000, // 6 horas
+    staleTime: 3 * 60 * 60 * 1000,       // 3 horas
+    keepPreviousData: true,
+    enabled: symbols.length > 0,
+  });
+  return {
+    data: query.data ?? new Map<string, B3FundamentalsLive>(),
+    isFetching: query.isFetching,
+    refetch: query.refetch,
+  };
+}
+
+export default { fetchYahooFinanceQuotes, useLiveB3Prices, useLiveIbovQuote, fetchYahooFundamentals, useLiveB3Fundamentals };
