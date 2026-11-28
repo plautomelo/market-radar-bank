@@ -756,11 +756,12 @@ function B3DividendosPage() {
               </div>
             </div>
           </div>
-          {/* AVISO Ã‚MBAR DE FUNDAMENTOS DESATUALIZADOS */}
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-300 flex items-center gap-2">
-            <TriangleAlert className="h-4 w-4 shrink-0 text-amber-400" />
-            <span>Fundamentos desatualizados (base: 2024 ou desconhecida). Confira em fonte oficial antes de decidir.</span>
-          </div>
+          {top5Acoes.some((s) => s.is_fundamentals_outdated) && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-300 flex items-center gap-2">
+              <TriangleAlert className="h-4 w-4 shrink-0 text-amber-400" />
+              <span>Fundamentos desatualizados (base: 2024 ou desconhecida). Confira em fonte oficial antes de decidir.</span>
+            </div>
+          )}
 
           <div className="space-y-2">
             {top5Acoes.map((stock, idx) => (
@@ -837,11 +838,12 @@ function B3DividendosPage() {
               </div>
             </div>
           </div>
-          {/* AVISO Ã‚MBAR DE FUNDAMENTOS DESATUALIZADOS */}
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-300 flex items-center gap-2">
-            <TriangleAlert className="h-4 w-4 shrink-0 text-amber-400" />
-            <span>Fundamentos desatualizados (base: 2024 ou desconhecida). Confira em fonte oficial antes de decidir.</span>
-          </div>
+          {top5FIIs.some((s) => s.is_fundamentals_outdated) && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-300 flex items-center gap-2">
+              <TriangleAlert className="h-4 w-4 shrink-0 text-amber-400" />
+              <span>Fundamentos desatualizados (base: 2024 ou desconhecida). Confira em fonte oficial antes de decidir.</span>
+            </div>
+          )}
 
           <div className="space-y-2">
             {top5FIIs.map((fii, idx) => (
