@@ -13,6 +13,46 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+const BRAPI_TOKEN = "dJnWLqksVi8i6SNB6rZUYi";
+
+/**
+ * Busca cotações na BRAPI em lotes (fallback automático quando Yahoo Finance retorna 429/erro).
+ */
+async function fetchBrapiQuotes(cleanSymbols: string[]): Promise<Map<string, B3Quote>> {
+  const map = new Map<string, B3Quote>();
+  if (cleanSymbols.length === 0) return map;
+
+  // Divide em lotes de 20 tickers para evitar URLs muito longas
+  for (let i = 0; i < cleanSymbols.length; i += 20) {
+    const batch = cleanSymbols.slice(i, i + 20);
+    try {
+      const url = `https://brapi.dev/api/quote/${batch.join(",")}?token=${BRAPI_TOKEN}`;
+      const resp = await fetch(url);
+      if (!resp.ok) continue;
+
+      const json = await resp.json();
+      const results: any[] = json?.results ?? [];
+      for (const r of results) {
+        const cleanSymbol = String(r?.symbol || "").toUpperCase();
+        const price = Number(r?.regularMarketPrice);
+        if (!cleanSymbol || isNaN(price) || price <= 0) continue;
+
+        map.set(cleanSymbol, {
+          symbol: cleanSymbol,
+          price_usd: price,
+          market_cap: r.marketCap ? Number(r.marketCap) : undefined,
+          volume_24h: r.regularMarketVolume ? Number(r.regularMarketVolume) : undefined,
+          price_change_24h: r.regularMarketChangePercent != null ? Number(r.regularMarketChangePercent) : undefined,
+          observed_at: r.regularMarketTime || new Date().toISOString(),
+        });
+      }
+    } catch {
+      // continua para o próximo lote
+    }
+  }
+  return map;
+}
+
 /** Formato normalizado de cotação usado em todo o portal */
 export interface B3Quote {
   symbol: string;
@@ -34,34 +74,41 @@ export async function fetchYahooFinanceQuotes(
 ): Promise<Map<string, B3Quote>> {
   if (symbols.length === 0) return new Map();
 
-  const endpoint = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${symbols.join(",")}`;
-  const resp = await fetch(endpoint);
-  if (!resp.ok) {
-    throw new Error(`Yahoo Finance retornou erro: ${resp.status}`);
+  const map = new Map<string, B3Quote>();
+  try {
+    const endpoint = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${symbols.join(",")}`;
+    const resp = await fetch(endpoint);
+    if (resp.ok) {
+      const json = await resp.json();
+      const results = json?.quoteResponse?.result ?? [];
+
+      for (const r of results) {
+        const symbolRaw = r?.symbol as string | undefined;
+        if (!symbolRaw) continue;
+
+        const cleanSymbol = symbolRaw.replace(/\.SA$/i, "").toUpperCase();
+        const price = Number(r.regularMarketPrice);
+        if (isNaN(price)) continue;
+
+        map.set(cleanSymbol, {
+          symbol: cleanSymbol,
+          price_usd: price,
+          market_cap: r.marketCap ? Number(r.marketCap) : undefined,
+          volume_24h: r.regularMarketVolume ? Number(r.regularMarketVolume) : undefined,
+          price_change_24h: r.regularMarketChangePercent ? Number(r.regularMarketChangePercent) : undefined,
+          observed_at: new Date(
+            r.regularMarketTime ? Number(r.regularMarketTime) * 1000 : Date.now()
+          ).toISOString(),
+        });
+      }
+    }
+  } catch {
+    // Fallback para BRAPI abaixo
   }
 
-  const json = await resp.json();
-  const results = json?.quoteResponse?.result ?? [];
-
-  const map = new Map<string, B3Quote>();
-  for (const r of results) {
-    const symbolRaw = r?.symbol as string | undefined;
-    if (!symbolRaw) continue;
-
-    const cleanSymbol = symbolRaw.replace(/\.SA$/i, "").toUpperCase();
-    const price = Number(r.regularMarketPrice);
-    if (isNaN(price)) continue;
-
-    map.set(cleanSymbol, {
-      symbol: cleanSymbol,
-      price_usd: price,
-      market_cap: r.marketCap ? Number(r.marketCap) : undefined,
-      volume_24h: r.regularMarketVolume ? Number(r.regularMarketVolume) : undefined,
-      price_change_24h: r.regularMarketChangePercent ? Number(r.regularMarketChangePercent) : undefined,
-      observed_at: new Date(
-        r.regularMarketTime ? Number(r.regularMarketTime) * 1000 : Date.now()
-      ).toISOString(),
-    });
+  if (map.size === 0) {
+    const cleanSymbols = symbols.map((s) => s.replace(/\.SA$/i, "").toUpperCase());
+    return fetchBrapiQuotes(cleanSymbols);
   }
 
   return map;
@@ -210,7 +257,43 @@ export async function fetchYahooFundamentals(
       });
     }
   } catch {
-    // falha silenciosa — sistema usa dados estáticos como fallback
+    // falha silenciosa — tenta fallback BRAPI abaixo
+  }
+
+  // Fallback automático para BRAPI quando Yahoo Finance falhar ou retornar 429
+  if (result.size === 0) {
+    const cleanSymbols = symbols.map((s) => s.replace(/\.SA$/i, "").toUpperCase());
+    for (let i = 0; i < cleanSymbols.length; i += 20) {
+      const batch = cleanSymbols.slice(i, i + 20);
+      try {
+        const resp = await fetch(`https://brapi.dev/api/quote/${batch.join(",")}?token=${BRAPI_TOKEN}`);
+        if (!resp.ok) continue;
+        const json = await resp.json();
+        const items: any[] = json?.results ?? [];
+        for (const r of items) {
+          const cleanSymbol = String(r?.symbol || "").toUpperCase();
+          if (!cleanSymbol) continue;
+          const price = Number(r?.regularMarketPrice) || 0;
+          const lpa = r?.earningsPerShare != null ? Number(r.earningsPerShare) : null;
+          const pl = r?.priceEarnings != null
+            ? Number(r.priceEarnings)
+            : (lpa && lpa > 0 && price > 0 ? Number((price / lpa).toFixed(1)) : null);
+
+          result.set(cleanSymbol, {
+            symbol: cleanSymbol,
+            pl,
+            lpa,
+            vpa: null,
+            dividend_yield: null,
+            dividend_12m: null,
+            roe: null,
+            fundamentals_as_of: new Date().toISOString().slice(0, 10),
+          });
+        }
+      } catch {
+        // continua para o próximo lote
+      }
+    }
   }
 
   return result;
