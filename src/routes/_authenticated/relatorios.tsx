@@ -700,6 +700,125 @@ function CarteiraTermometroPage() {
         </div>
       </div>
 
+      {/* 1.5 DESTAQUE CONSOLIDADO: B3 (AÇÕES + FIIS) VS. CRIPTO */}
+      {(() => {
+        const b3Invested = summary.acoes.invested + summary.fiis.invested;
+        const b3Current = summary.acoes.currentValue + summary.fiis.currentValue;
+        const b3Pnl = b3Current - b3Invested;
+        const b3PnlPct = b3Invested > 0 ? (b3Pnl / b3Invested) * 100 : 0;
+        const b3Share = summary.acoes.sharePct + summary.fiis.sharePct;
+        const b3Rows = summary.rows.filter((r) => r.marketCategory === "ACAO" || r.marketCategory === "FII");
+        const criptoRows = summary.rows.filter((r) => r.marketCategory === "CRIPTO");
+
+        const formatDual = (usdVal: number) => {
+          const brlVal = usdVal * rate;
+          return `R$ ${brlVal.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / $ ${usdVal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        };
+
+        const blocks = [
+          {
+            key: "B3",
+            title: "Total Investido na B3",
+            subtitle: "Ações + Fundos Imobiliários (FIIs)",
+            invested: b3Invested,
+            current: b3Current,
+            pnl: b3Pnl,
+            pnlPct: b3PnlPct,
+            share: b3Share,
+            rows: b3Rows,
+            borderClass: "border-emerald-500/35",
+            accentClass: "text-emerald-400",
+            badgeClass: "bg-emerald-500/15 border-emerald-500/30 text-emerald-300",
+            filterTarget: "ACAO" as const,
+          },
+          {
+            key: "CRIPTO",
+            title: "Total Investido em Cripto",
+            subtitle: "Ativos Digitais & Web3",
+            invested: summary.cripto.invested,
+            current: summary.cripto.currentValue,
+            pnl: summary.cripto.pnlUsd,
+            pnlPct: summary.cripto.pnlPct,
+            share: summary.cripto.sharePct,
+            rows: criptoRows,
+            borderClass: "border-primary/35",
+            accentClass: "text-primary",
+            badgeClass: "bg-primary/15 border-primary/30 text-primary",
+            filterTarget: "CRIPTO" as const,
+          },
+        ];
+
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {blocks.map((b) => (
+              <div key={b.key} className={`rounded-2xl border ${b.borderClass} bg-neutral-900/80 p-5 space-y-4 shadow-md`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className={`text-base font-bold ${b.accentClass}`}>{b.title}</h2>
+                    <p className="text-[11px] text-neutral-400 font-mono">{b.subtitle}</p>
+                  </div>
+                  <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-mono font-bold ${b.badgeClass}`}>
+                    {b.share.toFixed(1)}% da carteira
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl bg-neutral-950/60 border border-neutral-800/70 p-3 font-mono">
+                  <div>
+                    <span className="text-[10px] uppercase text-neutral-400 block">Investido</span>
+                    <span className="text-xs font-bold text-neutral-200">{formatDual(b.invested)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase text-neutral-400 block">Valor Atual</span>
+                    <span className="text-xs font-bold text-white">{formatDual(b.current)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase text-neutral-400 block">Lucro / Prejuízo</span>
+                    <span className={`text-xs font-bold ${b.pnl >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                      {b.pnl >= 0 ? "+" : ""}{b.pnlPct.toFixed(2)}% ({formatDual(b.pnl)})
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-mono text-neutral-400">
+                    <span>Ativos ({b.rows.length})</span>
+                    {b.rows.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCategoryFilter(b.filterTarget)}
+                        className={`hover:underline ${b.accentClass}`}
+                      >
+                        Filtrar na tabela
+                      </button>
+                    )}
+                  </div>
+                  {b.rows.length === 0 ? (
+                    <p className="text-xs text-neutral-500 italic py-1">Nenhum ativo registrado nesta classe ainda.</p>
+                  ) : (
+                    <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                      {b.rows.map((r) => (
+                        <div key={r.id} className="flex items-center justify-between rounded-lg bg-neutral-950/50 border border-neutral-800/50 px-2.5 py-1.5 text-xs font-mono">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-bold text-white">{r.symbol}</span>
+                            <span className="text-[10px] text-neutral-400 truncate">{r.amount} un.</span>
+                          </div>
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <span className="text-neutral-200">{fmtUsd(r.currentValue)}</span>
+                            <span className={`font-bold ${r.pnlUsd >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                              {r.pnlPct >= 0 ? "+" : ""}{r.pnlPct.toFixed(1)}%
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
+
       {/* 2. OS 3 CARDS SEPARADOS POR MERCADO */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* CARD B3 - AÇÕES */}
