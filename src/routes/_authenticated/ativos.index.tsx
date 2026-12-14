@@ -436,6 +436,7 @@ function RadarRecomendacoesPage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {top3.map((a, idx) => {
                 const cor = cores[idx];
+                if (!cor) return null;
                 const priceBrl = (a.price_usd || 0) * brl;
                 const motivo = motivos[a.symbol] || `Score de longevidade ${a.score.totalScore}/100 — fundamentos sólidos e liquidez comprovada.`;
                 return (

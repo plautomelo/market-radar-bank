@@ -116,12 +116,12 @@ export const fetchBrapiQuote = createServerFn({ method: "POST" })
         longName: String(a.longName || a.shortName || ticker),
         regularMarketPrice: Number(a.regularMarketPrice) || 0,
         regularMarketChangePercent: Number(a.regularMarketChangePercent) || 0,
-        regularMarketDayHigh: a.regularMarketDayHigh != null ? Number(a.regularMarketDayHigh) : undefined,
-        regularMarketDayLow: a.regularMarketDayLow != null ? Number(a.regularMarketDayLow) : undefined,
+        ...(a.regularMarketDayHigh != null ? { regularMarketDayHigh: Number(a.regularMarketDayHigh) } : {}),
+        ...(a.regularMarketDayLow != null ? { regularMarketDayLow: Number(a.regularMarketDayLow) } : {}),
         marketCap: a.marketCap != null ? Number(a.marketCap) : null,
         priceEarnings: a.priceEarnings != null ? Number(a.priceEarnings) : null,
         earningsPerShare: a.earningsPerShare != null ? Number(a.earningsPerShare) : null,
-        logourl: a.logourl || undefined,
+        ...(a.logourl ? { logourl: String(a.logourl) } : {}),
         updatedAt: a.regularMarketTime || new Date().toISOString(),
       };
 

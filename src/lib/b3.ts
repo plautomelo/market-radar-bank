@@ -800,7 +800,6 @@ export function applyLiveFundamentalsToB3Assets(
       dividend_yield: newDy,
       dividend_12m: newDiv12,
       roe: newRoe,
-      fundamentals_as_of: newAsOf,
       ...calc,
     };
   });

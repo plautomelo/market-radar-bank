@@ -102,7 +102,7 @@ describe("Valuation Models & Scoring Formulas", () => {
       ticker: "TEST3",
       name: "Empresa Teste",
       sector: "Bancos",
-      category: "AÇÃO" as const,
+      category: "AÃ‡ÃƒO" as const,
       current_price: 30,
       dividend_yield: 8,
       dividend_12m: 2.4,

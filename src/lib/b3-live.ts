@@ -11,7 +11,7 @@
 // os símbolos de uma vez para respeitar esse limite.
 // ----------------------------------------------------------------
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 const BRAPI_TOKEN = "dJnWLqksVi8i6SNB6rZUYi";
 
@@ -40,9 +40,9 @@ async function fetchBrapiQuotes(cleanSymbols: string[]): Promise<Map<string, B3Q
         map.set(cleanSymbol, {
           symbol: cleanSymbol,
           price_usd: price,
-          market_cap: r.marketCap ? Number(r.marketCap) : undefined,
-          volume_24h: r.regularMarketVolume ? Number(r.regularMarketVolume) : undefined,
-          price_change_24h: r.regularMarketChangePercent != null ? Number(r.regularMarketChangePercent) : undefined,
+          ...(r.marketCap ? { market_cap: Number(r.marketCap) } : {}),
+          ...(r.regularMarketVolume ? { volume_24h: Number(r.regularMarketVolume) } : {}),
+          ...(r.regularMarketChangePercent != null ? { price_change_24h: Number(r.regularMarketChangePercent) } : {}),
           observed_at: r.regularMarketTime || new Date().toISOString(),
         });
       }
@@ -93,9 +93,9 @@ export async function fetchYahooFinanceQuotes(
         map.set(cleanSymbol, {
           symbol: cleanSymbol,
           price_usd: price,
-          market_cap: r.marketCap ? Number(r.marketCap) : undefined,
-          volume_24h: r.regularMarketVolume ? Number(r.regularMarketVolume) : undefined,
-          price_change_24h: r.regularMarketChangePercent ? Number(r.regularMarketChangePercent) : undefined,
+          ...(r.marketCap ? { market_cap: Number(r.marketCap) } : {}),
+          ...(r.regularMarketVolume ? { volume_24h: Number(r.regularMarketVolume) } : {}),
+          ...(r.regularMarketChangePercent ? { price_change_24h: Number(r.regularMarketChangePercent) } : {}),
           observed_at: new Date(
             r.regularMarketTime ? Number(r.regularMarketTime) * 1000 : Date.now()
           ).toISOString(),
@@ -124,7 +124,7 @@ export function useLiveB3Prices(symbols: string[]) {
     queryFn: () => fetchYahooFinanceQuotes(symbols),
     refetchInterval: 60_000,
     staleTime: 30_000,
-    keepPreviousData: true,
+    placeholderData: keepPreviousData,
     enabled: symbols.length > 0,
   });
   return {
@@ -168,7 +168,7 @@ export function useLiveIbovQuote() {
     },
     refetchInterval: 60_000,
     staleTime: 30_000,
-    keepPreviousData: true,
+    placeholderData: keepPreviousData,
   });
   return {
     data: query.data,
@@ -309,7 +309,7 @@ export function useLiveB3Fundamentals(symbols: string[]) {
     queryFn: () => fetchYahooFundamentals(symbols),
     refetchInterval: 6 * 60 * 60 * 1000, // 6 horas
     staleTime: 3 * 60 * 60 * 1000,       // 3 horas
-    keepPreviousData: true,
+    placeholderData: keepPreviousData,
     enabled: symbols.length > 0,
   });
   return {

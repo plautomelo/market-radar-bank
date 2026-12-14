@@ -3,7 +3,7 @@ import { calculateB3Score, isFundamentalsOutdated } from "./b3";
 
 describe("Regra de Fundamentos Desatualizados (fundamentals_as_of)", () => {
   const baseAssetInput = {
-    category: "AÇÃO" as const,
+    category: "AÃ‡ÃƒO" as const,
     sector: "Energia Elétrica",
     current_price: 30.0,
     dividend_yield: 9.5,

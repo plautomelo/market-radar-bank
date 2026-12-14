@@ -90,11 +90,15 @@ function B3DividendosPage() {
   // Aplica cotaÃ§Ãµes ao vivo na lista de ativos sempre que chegam novas cotaÃ§Ãµes
   useEffect(() => {
     if (liveB3Quotes.size > 0) {
-      const updated = applyLiveQuotesToB3Assets(assets, liveB3Quotes);
+      const plain = Object.fromEntries([...liveB3Quotes].map(([symbol, quote]) => [symbol, {
+        price: quote.price_usd,
+        change24h: quote.price_change_24h ?? 0,
+        updatedAt: quote.observed_at,
+      }]));
+      const updated = applyLiveQuotesToB3Assets(assets, plain);
       setAssets(updated);
-      const plain = Object.fromEntries(liveB3Quotes);
-      setAuditedQuotes(plain as Record<string, { price: number; change24h: number; updatedAt: string; marketState?: "OPEN" | "CLOSED" }>);
-      saveStoredB3Quotes(plain as Record<string, { price: number; change24h: number; updatedAt: string; marketState?: "OPEN" | "CLOSED" }>);
+      setAuditedQuotes(plain);
+      saveStoredB3Quotes(plain);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveB3Quotes]);
@@ -209,7 +213,7 @@ function B3DividendosPage() {
     }
     const timer = setTimeout(() => {
       setIsSearchingBrapi(true);
-      searchBrapiAssets(universeQuery.trim())
+      searchBrapiAssets({ data: universeQuery.trim() })
         .then((res) => {
           if (Array.isArray(res)) setBrapiSearchResults(res);
         })
@@ -285,7 +289,7 @@ function B3DividendosPage() {
   const handleImportAssetFromBrapi = async (item: BrapiStockItem) => {
     toast.loading(`Consultando ${item.stock} na BRAPI...`, { id: "brapi-import" });
     try {
-      const detail = await fetchBrapiQuote(item.stock);
+      const detail = await fetchBrapiQuote({ data: item.stock });
       const price = detail?.regularMarketPrice || item.close || 10;
       const lpa = detail?.earningsPerShare && detail.earningsPerShare > 0 ? detail.earningsPerShare : 1.5;
       const pl = detail?.priceEarnings && detail.priceEarnings > 0 ? detail.priceEarnings : Number((price / lpa).toFixed(1));
@@ -526,6 +530,7 @@ function B3DividendosPage() {
           tipo: "acao" | "fii"
         ) => {
           const cor = cores[idx];
+          if (!cor) return null;
           const precoUsd = ativo.current_price / taxaCambio;
 
           // Justificativa enriquecida com Graham e Bazin
