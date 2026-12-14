@@ -25,6 +25,7 @@ export type Database = {
           source_url: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           asset_id: string
           created_at?: string
@@ -64,6 +65,7 @@ export type Database = {
           related_asset_id: string
           relationship_type: string
         }
+        ComputedFields: never
         Insert: {
           asset_id: string
           created_at?: string
@@ -116,6 +118,7 @@ export type Database = {
           updated_at: string
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           asset_kind: string
           canonical_key: string
@@ -170,6 +173,7 @@ export type Database = {
           provider: string
           schedule: string
         }
+        ComputedFields: never
         Insert: {
           enabled?: boolean
           job_id?: number | null
@@ -192,6 +196,7 @@ export type Database = {
           provider: string
           run_id: string
         }
+        ComputedFields: never
         Insert: {
           expires_at: string
           provider: string
@@ -228,6 +233,7 @@ export type Database = {
           source_provider: string
           started_at: string
         }
+        ComputedFields: never
         Insert: {
           data_domain: string
           error_count?: number
@@ -272,6 +278,7 @@ export type Database = {
           severity: string
           source_provider: string | null
         }
+        ComputedFields: never
         Insert: {
           description: string
           detected_at?: string
@@ -309,6 +316,7 @@ export type Database = {
           provider: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           connection_status?: string
           created_at?: string
@@ -349,6 +357,7 @@ export type Database = {
           source_provider: string
           stars_count: number | null
         }
+        ComputedFields: never
         Insert: {
           asset_id: string
           created_at?: string
@@ -397,6 +406,7 @@ export type Database = {
           source_provider: string
           stars: number | null
         }
+        ComputedFields: never
         Insert: {
           collected_at?: string
           commits_count?: number | null
@@ -432,7 +442,7 @@ export type Database = {
       lab_experiments: {
         Row: {
           created_at: string
-          criteria: Json
+          criteria: NonNullable<Json>
           description: string | null
           experiment_name: string
           historical_period_end: string | null
@@ -443,9 +453,10 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          criteria?: Json
+          criteria?: NonNullable<Json>
           description?: string | null
           experiment_name: string
           historical_period_end?: string | null
@@ -458,7 +469,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          criteria?: Json
+          criteria?: NonNullable<Json>
           description?: string | null
           experiment_name?: string
           historical_period_end?: string | null
@@ -474,28 +485,29 @@ export type Database = {
       lab_results: {
         Row: {
           asset_id: string | null
-          historical_comparison: Json
+          historical_comparison: NonNullable<Json>
           id: string
           lab_run_id: string
-          observed_metrics: Json
+          observed_metrics: NonNullable<Json>
           recorded_at: string
           result_description: string | null
         }
+        ComputedFields: never
         Insert: {
           asset_id?: string | null
-          historical_comparison?: Json
+          historical_comparison?: NonNullable<Json>
           id?: string
           lab_run_id: string
-          observed_metrics?: Json
+          observed_metrics?: NonNullable<Json>
           recorded_at?: string
           result_description?: string | null
         }
         Update: {
           asset_id?: string | null
-          historical_comparison?: Json
+          historical_comparison?: NonNullable<Json>
           id?: string
           lab_run_id?: string
-          observed_metrics?: Json
+          observed_metrics?: NonNullable<Json>
           recorded_at?: string
           result_description?: string | null
         }
@@ -529,6 +541,7 @@ export type Database = {
           start_date: string | null
           started_at: string
         }
+        ComputedFields: never
         Insert: {
           end_date?: string | null
           error_message_safe?: string | null
@@ -583,6 +596,7 @@ export type Database = {
           total_supply: number | null
           volume_24h: number | null
         }
+        ComputedFields: never
         Insert: {
           asset_id: string
           circulating_supply?: number | null
@@ -644,6 +658,7 @@ export type Database = {
           slug: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address_format?: string
           chain_id?: string | null
@@ -680,12 +695,13 @@ export type Database = {
           headquarters: string | null
           id: string
           maturity_status: string | null
-          social_links: Json
+          social_links: NonNullable<Json>
           source_provider: string
           updated_at: string
           website: string | null
           whitepaper_url: string | null
         }
+        ComputedFields: never
         Insert: {
           asset_id: string
           collected_at?: string
@@ -695,7 +711,7 @@ export type Database = {
           headquarters?: string | null
           id?: string
           maturity_status?: string | null
-          social_links?: Json
+          social_links?: NonNullable<Json>
           source_provider: string
           updated_at?: string
           website?: string | null
@@ -710,7 +726,7 @@ export type Database = {
           headquarters?: string | null
           id?: string
           maturity_status?: string | null
-          social_links?: Json
+          social_links?: NonNullable<Json>
           source_provider?: string
           updated_at?: string
           website?: string | null
@@ -735,6 +751,7 @@ export type Database = {
           relationship_type: string
           source_provider: string
         }
+        ComputedFields: never
         Insert: {
           asset_id: string
           created_at?: string
@@ -780,6 +797,7 @@ export type Database = {
           source_provider: string
           tvl_usd: number | null
         }
+        ComputedFields: never
         Insert: {
           collected_at?: string
           fees_usd?: number | null
@@ -826,6 +844,7 @@ export type Database = {
           updated_at: string
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           blockchain?: string | null
           category?: string | null
@@ -862,6 +881,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
